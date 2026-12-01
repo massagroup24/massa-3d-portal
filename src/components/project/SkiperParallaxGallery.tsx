@@ -61,8 +61,8 @@ function ParallaxColumn({ column, index, progress, reducedMotion, color, onSelec
             </div>
           )}
 
-          {/* Badge visual OBLIGATORIO "Render" */}
-          <span className="absolute left-2 top-2 z-10 rounded-full border border-white/20 bg-black/80 backdrop-blur-md px-2 py-0.5 text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider text-white/90 sm:left-3 sm:top-3 shadow-md">
+          {/* Badge visual OBLIGATORIO "Render" sin backdrop-blur por tarjeta para mantener 60 FPS en scroll */}
+          <span className="absolute left-2 top-2 z-10 rounded-full border border-white/20 bg-black/85 px-2 py-0.5 text-[8px] sm:text-[9px] font-mono font-bold uppercase tracking-wider text-white/95 sm:left-3 sm:top-3 shadow-md">
             Render
           </span>
 

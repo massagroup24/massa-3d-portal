@@ -1242,7 +1242,7 @@ export const PROJECT_IDENTITIES: Record<string, ProjectIdentity> = {
     statusLabel: 'En Preventa & Diseño • Portafolio Activo',
     brandName: 'MASSA HOME',
     tagline: 'Villa campestre de autor concebida para la luz y el clima de Cúcuta en el Condominio Ibiza • Lote A14. Volumetría horizontal con grandes aleros de protección solar, ventilación bioclimática pasiva e integración interior-exterior.',
-    heroVideoUrl: '/A14.mp4',
+    heroVideoUrl: '/IBIZA A14/A14-P1-1.mp4',
     heroVideoPoster: '/IBIZA A14/01-F004.jpg',
     theme: {
       primaryColor: '#9CD01A',

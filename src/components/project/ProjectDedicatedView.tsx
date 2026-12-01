@@ -409,9 +409,9 @@ function ProjectDedicatedContent({ remoteProject, isLoading = false }: { remoteP
         ['--proj-border' as any]: identity.theme.borderColor || 'rgba(223, 196, 123, 0.28)',
       }}
     >
-      {/* Fondo técnico sutil */}
+      {/* Fondo técnico sutil (contenido en flujo para evitar capa compositada fija sobre toda la pantalla) */}
       <div
-        className="fixed inset-0 pointer-events-none opacity-[0.025] z-0"
+        className="absolute inset-0 pointer-events-none opacity-[0.025] z-0"
         style={{
           backgroundImage: `linear-gradient(${primaryColor} 1px, transparent 1px), linear-gradient(90deg, ${primaryColor} 1px, transparent 1px)`,
           backgroundSize: '48px 48px'
@@ -422,7 +422,7 @@ function ProjectDedicatedContent({ remoteProject, isLoading = false }: { remoteP
           BARRA DE NAVEGACIÓN SUPERIOR (RESPONSIVE & SAFE AREA)
           ========================================================================= */}
       <header
-        className="sticky top-0 z-40 w-full border-b bg-[#060608]/95 backdrop-blur-2xl transition-all shadow-[0_10px_30px_rgba(0,0,0,0.65)]"
+        className="sticky top-0 z-40 w-full border-b bg-[#060608]/95 backdrop-blur-md shadow-[0_10px_30px_rgba(0,0,0,0.65)]"
         style={{
           borderColor: `${primaryColor}33`,
           paddingTop: 'env(safe-area-inset-top, 0px)',

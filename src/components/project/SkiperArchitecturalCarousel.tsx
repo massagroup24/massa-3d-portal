@@ -299,7 +299,7 @@ export function SkiperArchitecturalCarousel({
                           className="max-h-full max-w-full w-auto h-auto object-contain rounded-xl sm:rounded-2xl transition-transform duration-700 ease-out"
                         />
                         <div className="absolute top-3 left-3 z-20">
-                          <span className="px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-[10px] font-mono font-bold uppercase tracking-wider text-white">
+                          <span className="px-2.5 py-1 rounded-full bg-black/85 border border-white/20 text-[10px] font-mono font-bold uppercase tracking-wider text-white">
                             Render
                           </span>
                         </div>

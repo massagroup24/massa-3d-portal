@@ -21,11 +21,12 @@ export function ProjectPresentationHero({ project, identity, renderCount, onOpen
   const videoUrl = (project.video || identity.heroVideoUrl).trim();
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const progressFillRef = useRef<HTMLDivElement>(null);
+  const manualPausedRef = useRef(false);
   const reducedMotion = Boolean(useReducedMotion());
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [videoFailed, setVideoFailed] = useState(false);
   const [showOutro, setShowOutro] = useState(false);
   const hasBrandOutro = identity.id === 'project_hacienda_f22' && Boolean(brand);
@@ -136,14 +137,43 @@ export function ProjectPresentationHero({ project, identity, renderCount, onOpen
     return () => window.clearTimeout(timeout);
   }, [showOutro]);
 
+  useEffect(() => {
+    const vid = video.current;
+    const stageEl = stage.current;
+    if (!vid || !stageEl || !hasVideo) return;
+
+    // Pausa el reel Full HD automáticamente al bajar hacia las demás secciones para liberar GPU/decodificación
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        if (entry.isIntersecting) {
+          if (!manualPausedRef.current && !showOutro && vid.paused) {
+            void vid.play().catch(() => {});
+          }
+        } else if (!fullscreen && !vid.paused) {
+          vid.pause();
+        }
+      },
+      { threshold: 0.12 }
+    );
+    observer.observe(stageEl);
+    return () => observer.disconnect();
+  }, [hasVideo, fullscreen, showOutro]);
+
   const togglePlayback = () => {
     if (!video.current) return;
     if (showOutro) {
+      manualPausedRef.current = false;
       setShowOutro(false);
       video.current.currentTime = 0;
       void video.current.play().catch(() => {});
-    } else if (playing) video.current.pause();
-    else void video.current.play().catch(() => {});
+    } else if (playing) {
+      manualPausedRef.current = true;
+      video.current.pause();
+    } else {
+      manualPausedRef.current = false;
+      void video.current.play().catch(() => {});
+    }
   };
 
   const toggleFullscreen = async () => {
@@ -269,8 +299,9 @@ export function ProjectPresentationHero({ project, identity, renderCount, onOpen
               if (hasBrandOutro) setShowOutro(true);
             }}
             onTimeUpdate={() => {
-              if (video.current?.duration) {
-                setProgress((video.current.currentTime / video.current.duration) * 100);
+              if (video.current?.duration && progressFillRef.current) {
+                const pct = (video.current.currentTime / video.current.duration) * 100;
+                progressFillRef.current.style.width = `${pct}%`;
               }
             }}
             className={`relative z-0 h-full w-full ${fullscreen ? 'object-contain bg-black' : 'object-cover'} transition-all duration-[1400ms] ease-out ${
@@ -529,7 +560,7 @@ export function ProjectPresentationHero({ project, identity, renderCount, onOpen
                 isSplit ? 'opacity-100' : 'opacity-0'
               }`}
             >
-              <div className="h-full transition-all duration-150" style={{ width: `${progress}%`, backgroundImage: gradient }} />
+              <div ref={progressFillRef} className="h-full" style={{ width: '0%', backgroundImage: gradient }} />
             </div>
           </>
         )}

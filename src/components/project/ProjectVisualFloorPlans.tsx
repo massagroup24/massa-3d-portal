@@ -1,6 +1,22 @@
-import { useMemo, useRef, useState } from 'react';
-import { Image as ImageIcon, Layers, Maximize2, X, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
-import { PROJECT_VISUAL_PLANS, type ProjectVisualPlan } from '../../config/projectVisualPlans';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Image as ImageIcon,
+  Layers,
+  Maximize2,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import {
+  PROJECT_ANIMATED_FLOOR_PLANS,
+  PROJECT_VISUAL_PLANS,
+  type AnimatedFloorPlanStage,
+  type ProjectVisualPlan,
+} from '../../config/projectVisualPlans';
 import { trackClarityEvent } from '../../utils/clarityAnalytics';
 import { getOptimizedWebpUrl } from '../../lib/imageOptimization';
 
@@ -17,27 +33,468 @@ export function ProjectVisualFloorPlans({
   levels = [],
   accentColor = '#9CD01A',
 }: ProjectVisualFloorPlansProps) {
+  const animatedConfig = PROJECT_ANIMATED_FLOOR_PLANS[projectId];
+
   const plans = useMemo<ProjectVisualPlan[]>(() => {
     const configured = PROJECT_VISUAL_PLANS[projectId];
     if (configured?.length) return configured;
     return levels.length
-      ? levels.map(level => ({ id: level.id, title: level.name, imageUrl: '' }))
+      ? levels.map((level) => ({ id: level.id, title: level.name, imageUrl: '' }))
       : [{ id: 'general', title: 'Distribución general', imageUrl: '' }];
   }, [projectId, levels]);
-  const [selectedId, setSelectedId] = useState('');
+
+  const [selectedId, setSelectedId] = useState<string>(() =>
+    animatedConfig ? 'nivel-1' : ''
+  );
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const [modalZoom, setModalZoom] = useState<number>(1);
+
+  // Estado para animación interactiva de video (cuando existe PROJECT_ANIMATED_FLOOR_PLANS)
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const modalVideoRef = useRef<HTMLVideoElement | null>(null);
+  const animRafRef = useRef<number | null>(null);
+  const timeBadgeRef = useRef<HTMLSpanElement | null>(null);
+  const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
+  const [isAutoTouring, setIsAutoTouring] = useState<boolean>(false);
+
+  const syncTimeBadgeDom = useCallback(
+    (timeSec: number) => {
+      if (timeBadgeRef.current) {
+        timeBadgeRef.current.textContent = `${projectName} · ${timeSec.toFixed(1)}s`;
+      }
+    },
+    [projectName]
+  );
+
   const dialog = useRef<HTMLDialogElement>(null);
-  const activePlan = plans.find(plan => plan.id === selectedId) || plans[0];
-  const hasImage = Boolean(activePlan.imageUrl.trim()) && failedImage !== activePlan.imageUrl;
   const isGold = accentColor.toUpperCase() === '#DFC47B';
+  const activeBubbleClass = isGold
+    ? 'apple-aqua-bubble-gold text-[#060608] font-black'
+    : 'apple-aqua-bubble-lime text-[#060804] font-black';
+
+  const activeStage: AnimatedFloorPlanStage | undefined = animatedConfig
+    ? animatedConfig.stages.find((s) => s.id === selectedId) || animatedConfig.stages[1] || animatedConfig.stages[0]
+    : undefined;
+
+  const activePlan = plans.find((plan) => plan.id === selectedId) || plans[0];
+  const hasImage = Boolean(activePlan?.imageUrl.trim()) && failedImage !== activePlan?.imageUrl;
+
+  const stopAnimationLoop = useCallback(() => {
+    if (animRafRef.current !== null) {
+      cancelAnimationFrame(animRafRef.current);
+      animRafRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.loop = false;
+      videoRef.current.pause();
+    }
+    if (modalVideoRef.current) {
+      modalVideoRef.current.loop = false;
+      modalVideoRef.current.pause();
+    }
+    setIsTransitioning(false);
+  }, []);
+
+  // Posiciona inicialmente el video interactivo en "Primer Piso" al cargar
+  useEffect(() => {
+    if (!animatedConfig) return;
+    const initialStage =
+      animatedConfig.stages.find((s) => s.id === 'nivel-1') || animatedConfig.stages[0];
+    setSelectedId(initialStage.id);
+    syncTimeBadgeDom(initialStage.timeSec);
+
+    const v = videoRef.current;
+    if (!v) return;
+    const snapInitial = () => {
+      if (Math.abs(v.currentTime - initialStage.timeSec) > 0.08) {
+        v.currentTime = initialStage.timeSec;
+      }
+      v.pause();
+    };
+    if (v.readyState >= 1) snapInitial();
+    else v.addEventListener('loadedmetadata', snapInitial, { once: true });
+
+    return () => {
+      stopAnimationLoop();
+    };
+  }, [animatedConfig, stopAnimationLoop]);
+
+  // Ejecuta una transición fluida en video hacia el timestamp de la planta seleccionada
+  const animateVideoToStage = useCallback(
+    (stage: AnimatedFloorPlanStage, targetVideoEl?: HTMLVideoElement | null) => {
+      const vid = targetVideoEl || videoRef.current;
+      setSelectedId(stage.id);
+      setIsAutoTouring(false);
+      trackClarityEvent(`animacion_planta_${projectId}_${stage.id}`);
+
+      if (!vid || !animatedConfig) {
+        syncTimeBadgeDom(stage.timeSec);
+        return;
+      }
+
+      stopAnimationLoop();
+      const startTime = vid.currentTime;
+      const targetTime = stage.timeSec;
+      const delta = targetTime - startTime;
+
+      if (Math.abs(delta) < 0.08) {
+        vid.currentTime = targetTime;
+        syncTimeBadgeDom(targetTime);
+        return;
+      }
+
+      setIsTransitioning(true);
+
+      if (delta > 0) {
+        // Reproducción fluida hacia adelante hasta alcanzar el frame exacto de la planta
+        vid.playbackRate = 1.25;
+        void vid.play().catch(() => {});
+
+        const tickForward = () => {
+          const cur = vid.currentTime;
+          syncTimeBadgeDom(cur);
+          if (cur >= targetTime - 0.03 || vid.ended) {
+            vid.pause();
+            vid.currentTime = targetTime;
+            syncTimeBadgeDom(targetTime);
+            setIsTransitioning(false);
+            animRafRef.current = null;
+            return;
+          }
+          animRafRef.current = requestAnimationFrame(tickForward);
+        };
+        animRafRef.current = requestAnimationFrame(tickForward);
+      } else {
+        // Transición fluida en reversa esperando a que termine cada seek (!vid.seeking) para no saturar el decodificador
+        vid.pause();
+        let lastTs = performance.now();
+        let virtualTime = startTime;
+
+        const tickBackward = (now: number) => {
+          const elapsedSec = Math.min(0.05, (now - lastTs) / 1000);
+          lastTs = now;
+          virtualTime = Math.max(targetTime, virtualTime - elapsedSec * 1.4);
+
+          if (!vid.seeking || virtualTime <= targetTime + 0.01) {
+            vid.currentTime = virtualTime;
+            syncTimeBadgeDom(virtualTime);
+          }
+
+          if (virtualTime <= targetTime + 0.01) {
+            vid.currentTime = targetTime;
+            syncTimeBadgeDom(targetTime);
+            setIsTransitioning(false);
+            animRafRef.current = null;
+            return;
+          }
+          animRafRef.current = requestAnimationFrame(tickBackward);
+        };
+        animRafRef.current = requestAnimationFrame(tickBackward);
+      }
+    },
+    [animatedConfig, projectId, stopAnimationLoop, syncTimeBadgeDom]
+  );
+
+  // Recorrido continuo automático por toda la secuencia arquitectónica
+  const toggleAutoTour = useCallback(() => {
+    const vid = videoRef.current;
+    if (!vid || !animatedConfig) return;
+
+    if (isAutoTouring) {
+      stopAnimationLoop();
+      setIsAutoTouring(false);
+      return;
+    }
+
+    stopAnimationLoop();
+    setIsAutoTouring(true);
+    setIsTransitioning(true);
+    vid.playbackRate = 1.0;
+    vid.loop = true;
+    void vid.play().catch(() => {});
+
+    const trackLoop = () => {
+      const cur = vid.currentTime;
+      syncTimeBadgeDom(cur);
+      // Resaltar automáticamente la etapa más cercana al frame actual
+      let nearest = animatedConfig.stages[0];
+      let bestDist = Infinity;
+      for (const s of animatedConfig.stages) {
+        const dist = Math.abs(s.timeSec - cur);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = s;
+        }
+      }
+      setSelectedId((prev) => (prev === nearest.id ? prev : nearest.id));
+      animRafRef.current = requestAnimationFrame(trackLoop);
+    };
+    animRafRef.current = requestAnimationFrame(trackLoop);
+  }, [animatedConfig, isAutoTouring, stopAnimationLoop, syncTimeBadgeDom]);
 
   const openModal = () => {
     setModalZoom(1);
-    trackClarityEvent(`ampliar_plano_2d_${projectId}_${activePlan.id}`);
+    trackClarityEvent(`ampliar_plano_2d_${projectId}_${activeStage?.id || activePlan?.id}`);
     dialog.current?.showModal();
+    if (animatedConfig && modalVideoRef.current && activeStage) {
+      modalVideoRef.current.currentTime = activeStage.timeSec;
+      modalVideoRef.current.pause();
+    }
   };
 
+  const closeModal = useCallback(() => {
+    stopAnimationLoop();
+    dialog.current?.close();
+    if (animatedConfig && videoRef.current && activeStage) {
+      videoRef.current.currentTime = activeStage.timeSec;
+    }
+  }, [animatedConfig, activeStage, stopAnimationLoop]);
+
+  // ============================================================================
+  // MODO 1: PLANTAS ANIMADAS INTERACTIVAS (IBIZA A14 con ISO-PLANTA.mp4)
+  // ============================================================================
+  if (animatedConfig && activeStage) {
+    return (
+      <section
+        id="planos-2d"
+        aria-labelledby="planos-2d-title"
+        className="relative mx-auto w-full max-w-7xl scroll-mt-28 sm:scroll-mt-40 px-3 py-10 sm:px-8 sm:py-20"
+        style={{ fontFamily: "'Inter', sans-serif" }}
+      >
+        <div className="mb-5 flex flex-col justify-between gap-3 sm:mb-9 sm:flex-row sm:items-end px-1 sm:px-0">
+          <div>
+            <p
+              className="mb-2 sm:mb-3 flex items-center gap-2.5 sm:gap-3 text-[10px] font-medium uppercase tracking-[0.22em] sm:tracking-[0.24em]"
+              style={{ color: accentColor }}
+            >
+              <span aria-hidden="true" className="h-px w-6 sm:w-8" style={{ backgroundColor: accentColor }} />
+              <span className={isGold ? 'gold-metallic-text' : ''}>
+                Distribución arquitectónica interactiva
+              </span>
+            </p>
+            <h2 id="planos-2d-title" className="text-2xl font-medium tracking-[-0.04em] text-white sm:text-5xl">
+              Plantas <span className={isGold ? 'gold-metallic-text' : ''} style={{ color: accentColor }}>Animadas.</span>
+            </h2>
+          </div>
+          <p className="max-w-md text-xs sm:text-sm leading-relaxed text-white/60 sm:text-right">
+            Toca cualquier nivel para animar la transición en vivo entre la volumetría exterior, el Primer Piso y el Segundo Piso.
+          </p>
+        </div>
+
+        <div
+          className="overflow-hidden rounded-2xl border bg-[#0B0B0E] sm:rounded-[24px] shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
+          style={{ borderColor: `${accentColor}38` }}
+        >
+          {/* Selector de Niveles Interactivo estilo Apple Liquid Glass / MASSA */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/10 bg-[#08090D]/95 p-3 sm:px-6 sm:py-4">
+            <div
+              role="group"
+              aria-label="Seleccionar nivel animado"
+              className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0"
+            >
+              {animatedConfig.stages.map((stage, index) => {
+                const isActive = activeStage.id === stage.id;
+                return (
+                  <button
+                    key={stage.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => animateVideoToStage(stage)}
+                    className={`flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.14em] transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? activeBubbleClass
+                        : 'apple-aqua-bubble font-semibold text-white/85 hover:text-white'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`text-[10px] ${isActive ? 'opacity-75' : ''}`}
+                      style={!isActive ? { color: accentColor } : undefined}
+                    >
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <span className="sm:hidden">{stage.shortTitle}</span>
+                    <span className="hidden sm:inline">{stage.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleAutoTour}
+                style={isAutoTouring ? { borderColor: accentColor, color: accentColor } : undefined}
+                className="apple-aqua-bubble-studio flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-white transition-all cursor-pointer active:scale-95"
+              >
+                {isAutoTouring ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5 fill-current" style={{ color: accentColor }} />
+                    <span>Pausar secuencia</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 fill-current" style={{ color: accentColor }} />
+                    <span>Reproducir secuencia</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Escenario Visual Blanco Estudio (integra 100% los bordes de ISO-PLANTA.mp4 sin cortes) */}
+          <div
+            id="plano-2d-preview"
+            className="relative bg-white flex flex-col items-center justify-center p-2 sm:p-6 overflow-hidden"
+          >
+            {/* Etiqueta flotante superior izquierda */}
+            <div className="apple-aqua-bubble-studio absolute top-3 left-3 sm:top-5 sm:left-5 z-10 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-white shadow-xl">
+              <span
+                className={`h-2 w-2 rounded-full ${isTransitioning || isAutoTouring ? 'animate-ping' : ''}`}
+                style={{ backgroundColor: accentColor }}
+              />
+              <span>
+                {isTransitioning
+                  ? `Transición → ${activeStage.title}`
+                  : `${activeStage.title}${activeStage.areaLabel ? ` · ${activeStage.areaLabel}` : ''}`}
+              </span>
+            </div>
+
+            <div className="relative w-full max-w-[780px] aspect-square flex items-center justify-center">
+              <video
+                ref={videoRef}
+                src={encodeURI(animatedConfig.videoUrl)}
+                poster={encodeURI(animatedConfig.posterUrl)}
+                muted
+                playsInline
+                preload="auto"
+                onClick={() => {
+                  const idx = animatedConfig.stages.findIndex((s) => s.id === activeStage.id);
+                  const next = animatedConfig.stages[(idx + 1) % animatedConfig.stages.length];
+                  animateVideoToStage(next);
+                }}
+                className="w-full h-full object-contain cursor-pointer select-none"
+              />
+            </div>
+
+            {/* Botón ampliar con fondo oscuro sólido + acabado Aqua Bubble legible sobre blanco */}
+            <button
+              type="button"
+              onClick={openModal}
+              style={{
+                backgroundColor: 'rgba(11, 12, 16, 0.92)',
+                borderColor: `${accentColor}65`,
+              }}
+              className="apple-aqua-bubble mt-2 sm:mt-0 sm:absolute sm:right-5 sm:bottom-5 z-10 w-full sm:w-auto flex min-h-10 sm:min-h-11 items-center justify-center gap-2 rounded-full border px-5 py-2 text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-white shadow-2xl hover:scale-[1.03] active:scale-95 transition-all cursor-pointer"
+            >
+              <Maximize2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} />
+              <span>Ampliar vista</span>
+            </button>
+          </div>
+
+          {/* Barra inferior informativa del nivel activo */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-white/10 px-3.5 py-3.5 sm:px-6 sm:py-4">
+            <div className="min-w-0">
+              <span className="text-[11px] sm:text-xs font-semibold text-white block">
+                {activeStage.title}{' '}
+                {activeStage.areaLabel && (
+                  <span style={{ color: accentColor }} className="font-mono ml-1.5">
+                    · {activeStage.areaLabel}
+                  </span>
+                )}
+              </span>
+              <p className="text-[11px] sm:text-xs text-white/60 mt-0.5 leading-relaxed">
+                {activeStage.description}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] font-mono text-white/45 shrink-0">
+              <Sparkles className="h-3.5 w-3.5" style={{ color: accentColor }} />
+              <span ref={timeBadgeRef} className="tabular-nums">
+                {projectName} · {activeStage.timeSec.toFixed(1)}s
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Modal Ampliado Interactivo */}
+        <dialog
+          ref={dialog}
+          aria-label={`Planta animada ampliada · ${projectName}`}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeModal();
+          }}
+          className="fixed inset-0 m-auto max-h-[95dvh] w-[calc(100%_-_0.75rem)] sm:w-[calc(100%_-_2rem)] max-w-5xl overflow-hidden rounded-2xl border border-white/15 bg-[#0B0B0E] p-0 text-white backdrop:bg-black/90 shadow-2xl"
+        >
+          <div className="flex flex-col max-h-[95dvh]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0B0B0E] px-3 py-2.5 sm:px-5 sm:py-3.5">
+              <div className="min-w-0">
+                <span className="block text-[10px] sm:text-xs font-mono uppercase tracking-wider text-white/60 truncate">
+                  {projectName} · Plantas Interactivas
+                </span>
+                <span className="text-xs sm:text-sm font-bold" style={{ color: accentColor }}>
+                  {activeStage.title}
+                  {activeStage.areaLabel ? ` · ${activeStage.areaLabel}` : ''}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeModal}
+                aria-label="Cerrar vista ampliada"
+                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X aria-hidden="true" className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-white/10 bg-[#08090D] px-3 py-2.5 sm:px-5">
+              {animatedConfig.stages.map((stage, index) => {
+                const isActive = activeStage.id === stage.id;
+                return (
+                  <button
+                    key={`modal-${stage.id}`}
+                    type="button"
+                    onClick={() => animateVideoToStage(stage, modalVideoRef.current)}
+                    className={`flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.12em] transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? activeBubbleClass
+                        : 'apple-aqua-bubble font-semibold text-white/80 hover:text-white'
+                    }`}
+                  >
+                    <span
+                      className="text-[10px]"
+                      style={!isActive ? { color: accentColor } : undefined}
+                    >
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <span>{stage.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex-1 overflow-auto bg-white flex items-center justify-center p-2 sm:p-4">
+              <div className="w-full max-w-[700px] aspect-square flex items-center justify-center">
+                <video
+                  ref={modalVideoRef}
+                  src={encodeURI(animatedConfig.videoUrl)}
+                  poster={encodeURI(animatedConfig.posterUrl)}
+                  muted
+                  playsInline
+                  preload="auto"
+                  className="w-full h-full object-contain rounded-xl select-none"
+                />
+              </div>
+            </div>
+          </div>
+        </dialog>
+      </section>
+    );
+  }
+
+  // ============================================================================
+  // MODO 2: PLANOS ESTÁTICOS 2D TRADICIONALES (HACIENDA CLUB F22 y demás obras)
+  // ============================================================================
   return (
     <section
       id="planos-2d"
