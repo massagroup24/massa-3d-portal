@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Image as ImageIcon,
   Layers,
@@ -27,6 +28,247 @@ interface ProjectVisualFloorPlansProps {
   accentColor?: string;
 }
 
+interface FloorPlanModalItem {
+  id: string;
+  title: string;
+  shortTitle?: string;
+}
+
+interface FullscreenFloorPlanModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  ariaLabel: string;
+  projectName: string;
+  subtitleLabel: string;
+  activeTitle: string;
+  accentColor: string;
+  items: FloorPlanModalItem[];
+  activeId: string;
+  onSelectItem: (id: string) => void;
+  imageUrl: string;
+  fallbackImageUrl?: string;
+  imageAlt: string;
+  zoom: number;
+  onChangeZoom: (nextZoom: number) => void;
+  lightBackdrop?: boolean;
+  activeBubbleClass?: string;
+  isAnimatedMode?: boolean;
+}
+
+function FullscreenFloorPlanModal({
+  isOpen,
+  onClose,
+  ariaLabel,
+  projectName,
+  subtitleLabel,
+  activeTitle,
+  accentColor,
+  items,
+  activeId,
+  onSelectItem,
+  imageUrl,
+  fallbackImageUrl,
+  imageAlt,
+  zoom,
+  onChangeZoom,
+  lightBackdrop = false,
+  activeBubbleClass = '',
+  isAnimatedMode = false,
+}: FullscreenFloorPlanModalProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  const gridColsClass = isAnimatedMode
+    ? 'grid-cols-2 sm:flex sm:flex-wrap'
+    : items.length === 2
+    ? 'grid-cols-2 sm:flex sm:flex-wrap'
+    : items.length === 1
+    ? 'grid-cols-1 sm:flex sm:flex-wrap'
+    : 'grid-cols-3 sm:flex sm:flex-wrap';
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+      className="fixed inset-0 z-[130] flex h-[100dvh] w-screen flex-col overflow-hidden bg-[#060709] text-white"
+    >
+      {/* Barra superior con safe-area y controles de zoom */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0B0B0E] px-3 py-2.5 sm:px-5 sm:py-3.5 shrink-0"
+        style={{
+          paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))',
+          paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        }}
+      >
+        <div className="min-w-0 flex-1">
+          <span className="block text-[10px] sm:text-xs font-mono uppercase tracking-wider text-white/60 truncate">
+            {projectName} · {subtitleLabel}
+          </span>
+          <span className="block text-xs sm:text-sm font-bold truncate" style={{ color: accentColor }}>
+            {activeTitle}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onChangeZoom(Math.max(1, Number((zoom - 0.75).toFixed(2))))}
+            disabled={zoom <= 1}
+            aria-label="Alejar plano"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 disabled:opacity-35 text-white cursor-pointer touch-manipulation"
+          >
+            <ZoomOut aria-hidden="true" className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeZoom(zoom >= 2.5 ? 1 : Number((zoom + 0.75).toFixed(2)))}
+            aria-label="Acercar plano"
+            className="flex h-10 px-3 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 text-xs font-mono font-bold text-white cursor-pointer touch-manipulation"
+          >
+            <ZoomIn aria-hidden="true" className="h-3.5 w-3.5" style={{ color: accentColor }} />
+            <span>{Math.round(zoom * 100)}%</span>
+          </button>
+          {zoom > 1 && (
+            <button
+              type="button"
+              onClick={() => onChangeZoom(1)}
+              aria-label="Restablecer zoom"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 text-white cursor-pointer touch-manipulation"
+            >
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar plano ampliado"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white cursor-pointer touch-manipulation"
+          >
+            <X aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Selector rápido de pisos */}
+      <div
+        className={`grid ${gridColsClass} gap-1.5 border-b border-white/10 bg-[#08080B] px-3 py-2 sm:px-5 shrink-0`}
+        style={{
+          paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        }}
+      >
+        {items.map((item, index) => {
+          const isActive = activeId === item.id;
+          return (
+            <button
+              key={`modal-${item.id}`}
+              type="button"
+              onClick={() => onSelectItem(item.id)}
+              className={`flex min-h-10 sm:min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap sm:px-3.5 touch-manipulation ${
+                isAnimatedMode
+                  ? isActive
+                    ? activeBubbleClass
+                    : 'apple-aqua-bubble text-white/85 hover:text-white'
+                  : ''
+              }`}
+              style={
+                !isAnimatedMode
+                  ? isActive
+                    ? { backgroundColor: accentColor, color: '#060608' }
+                    : { backgroundColor: '#FFFFFF08', color: '#FFFFFFA6' }
+                  : undefined
+              }
+            >
+              <span className="font-mono text-[10px] opacity-65">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <span className="sm:hidden truncate">{item.shortTitle || item.title}</span>
+              <span className="hidden sm:inline truncate">{item.title}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Viewport con scroll y zoom táctil sin recortes en bordes */}
+      <div
+        className={`flex-1 min-h-0 overflow-auto overscroll-contain ${
+          lightBackdrop ? 'bg-white' : 'bg-[#060709]'
+        }`}
+        style={{ touchAction: 'pan-x pan-y pinch-zoom' }}
+      >
+        {zoom === 1 ? (
+          <div className="flex h-full w-full items-center justify-center p-2 sm:p-5">
+            <img
+              key={imageUrl}
+              src={encodeURI(imageUrl)}
+              alt={imageAlt}
+              onClick={() => onChangeZoom(1.75)}
+              onError={(e) => {
+                if (!fallbackImageUrl) return;
+                const fallback = encodeURI(fallbackImageUrl);
+                if (e.currentTarget.src !== new URL(fallback, window.location.origin).href) {
+                  e.currentTarget.src = fallback;
+                }
+              }}
+              className="max-h-full max-w-full w-auto h-auto object-contain rounded-xl select-none cursor-zoom-in"
+            />
+          </div>
+        ) : (
+          <div className="p-2 sm:p-5">
+            <div style={{ width: `${zoom * 100}%` }} className="mx-auto">
+              <img
+                key={imageUrl}
+                src={encodeURI(imageUrl)}
+                alt={imageAlt}
+                onClick={() => onChangeZoom(1)}
+                onError={(e) => {
+                  if (!fallbackImageUrl) return;
+                  const fallback = encodeURI(fallbackImageUrl);
+                  if (e.currentTarget.src !== new URL(fallback, window.location.origin).href) {
+                    e.currentTarget.src = fallback;
+                  }
+                }}
+                className="block w-full h-auto rounded-xl select-none cursor-zoom-out"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Pie informativo compacto en móvil con safe-area */}
+      <div
+        className="flex items-center justify-between gap-2 border-t border-white/10 bg-[#0B0B0E] px-3 py-2 text-[10px] font-mono text-white/60 shrink-0 sm:px-5"
+        style={{
+          paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom, 0px))',
+          paddingLeft: 'max(0.75rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(0.75rem, env(safe-area-inset-right, 0px))',
+        }}
+      >
+        <span className="truncate">Toca la imagen o usa + / - para hacer zoom · Pellizca para ampliar</span>
+        <span className="shrink-0 font-bold" style={{ color: accentColor }}>
+          {Math.round(zoom * 100)}%
+        </span>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 export function ProjectVisualFloorPlans({
   projectId,
   projectName,
@@ -48,14 +290,16 @@ export function ProjectVisualFloorPlans({
   );
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const [modalZoom, setModalZoom] = useState<number>(1);
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
 
   // Estado para animación interactiva de video (cuando existe PROJECT_ANIMATED_FLOOR_PLANS)
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const modalVideoRef = useRef<HTMLVideoElement | null>(null);
   const animRafRef = useRef<number | null>(null);
+  const safetyTimerRef = useRef<number | null>(null);
   const timeBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
   const [isAutoTouring, setIsAutoTouring] = useState<boolean>(false);
+  const [isVideoFrameReady, setIsVideoFrameReady] = useState<boolean>(false);
 
   const syncTimeBadgeDom = useCallback(
     (timeSec: number) => {
@@ -66,7 +310,6 @@ export function ProjectVisualFloorPlans({
     [projectName]
   );
 
-  const dialog = useRef<HTMLDialogElement>(null);
   const isGold = accentColor.toUpperCase() === '#DFC47B';
   const activeBubbleClass = isGold
     ? 'apple-aqua-bubble-gold text-[#060608] font-black'
@@ -84,13 +327,13 @@ export function ProjectVisualFloorPlans({
       cancelAnimationFrame(animRafRef.current);
       animRafRef.current = null;
     }
+    if (safetyTimerRef.current !== null) {
+      window.clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
     if (videoRef.current) {
       videoRef.current.loop = false;
       videoRef.current.pause();
-    }
-    if (modalVideoRef.current) {
-      modalVideoRef.current.loop = false;
-      modalVideoRef.current.pause();
     }
     setIsTransitioning(false);
   }, []);
@@ -102,12 +345,20 @@ export function ProjectVisualFloorPlans({
       animatedConfig.stages.find((s) => s.id === 'nivel-1') || animatedConfig.stages[0];
     setSelectedId(initialStage.id);
     syncTimeBadgeDom(initialStage.timeSec);
+    setIsVideoFrameReady(false);
 
     const v = videoRef.current;
     if (!v) return;
     const snapInitial = () => {
+      if (v.readyState >= 2 && v.videoWidth > 0) {
+        setIsVideoFrameReady(true);
+      }
       if (Math.abs(v.currentTime - initialStage.timeSec) > 0.08) {
-        v.currentTime = initialStage.timeSec;
+        try {
+          v.currentTime = initialStage.timeSec;
+        } catch {
+          // iOS puede rechazar seek antes de tener metadata completa
+        }
       }
       v.pause();
     };
@@ -117,12 +368,12 @@ export function ProjectVisualFloorPlans({
     return () => {
       stopAnimationLoop();
     };
-  }, [animatedConfig, stopAnimationLoop]);
+  }, [animatedConfig, stopAnimationLoop, syncTimeBadgeDom]);
 
   // Ejecuta una transición fluida en video hacia el timestamp de la planta seleccionada
   const animateVideoToStage = useCallback(
-    (stage: AnimatedFloorPlanStage, targetVideoEl?: HTMLVideoElement | null) => {
-      const vid = targetVideoEl || videoRef.current;
+    (stage: AnimatedFloorPlanStage) => {
+      const vid = videoRef.current;
       setSelectedId(stage.id);
       setIsAutoTouring(false);
       trackClarityEvent(`animacion_planta_${projectId}_${stage.id}`);
@@ -133,12 +384,20 @@ export function ProjectVisualFloorPlans({
       }
 
       stopAnimationLoop();
-      const startTime = vid.currentTime;
+      if (vid.readyState === 0) {
+        vid.load();
+        syncTimeBadgeDom(stage.timeSec);
+        return;
+      }
+
+      const startTime = Number.isFinite(vid.currentTime) ? vid.currentTime : 0;
       const targetTime = stage.timeSec;
       const delta = targetTime - startTime;
 
       if (Math.abs(delta) < 0.08) {
-        vid.currentTime = targetTime;
+        try {
+          vid.currentTime = targetTime;
+        } catch {}
         syncTimeBadgeDom(targetTime);
         return;
       }
@@ -148,10 +407,22 @@ export function ProjectVisualFloorPlans({
       vid.defaultMuted = true;
       vid.playsInline = true;
 
+      // Salvaguarda para iOS Bajo Consumo o Android si el decodificador demora o bloquea el seek
+      const maxWaitMs = Math.round(Math.abs(delta) * 1000 + 1200);
+      safetyTimerRef.current = window.setTimeout(() => {
+        if (videoRef.current) {
+          try {
+            videoRef.current.currentTime = targetTime;
+          } catch {}
+        }
+        syncTimeBadgeDom(targetTime);
+        stopAnimationLoop();
+      }, maxWaitMs);
+
       const startManualSeek = (direction: 1 | -1) => {
         vid.pause();
         let lastTs = performance.now();
-        let virtualTime = vid.currentTime;
+        let virtualTime = Number.isFinite(vid.currentTime) ? vid.currentTime : startTime;
 
         const tickManual = (now: number) => {
           const elapsedSec = Math.min(0.05, (now - lastTs) / 1000);
@@ -165,15 +436,18 @@ export function ProjectVisualFloorPlans({
             direction > 0 ? virtualTime >= targetTime - 0.01 : virtualTime <= targetTime + 0.01;
 
           if (!vid.seeking || reached) {
-            vid.currentTime = reached ? targetTime : virtualTime;
+            try {
+              vid.currentTime = reached ? targetTime : virtualTime;
+            } catch {}
             syncTimeBadgeDom(reached ? targetTime : virtualTime);
           }
 
           if (reached) {
-            vid.currentTime = targetTime;
+            try {
+              vid.currentTime = targetTime;
+            } catch {}
             syncTimeBadgeDom(targetTime);
-            setIsTransitioning(false);
-            animRafRef.current = null;
+            stopAnimationLoop();
             return;
           }
           animRafRef.current = requestAnimationFrame(tickManual);
@@ -182,7 +456,6 @@ export function ProjectVisualFloorPlans({
       };
 
       if (delta > 0) {
-        // Reproducción fluida hacia adelante con fallback para iOS en Modo Bajo Consumo
         vid.playbackRate = 1.25;
         const playPromise = vid.play();
         if (playPromise && typeof playPromise.then === 'function') {
@@ -193,10 +466,11 @@ export function ProjectVisualFloorPlans({
                 syncTimeBadgeDom(cur);
                 if (cur >= targetTime - 0.03 || vid.ended) {
                   vid.pause();
-                  vid.currentTime = targetTime;
+                  try {
+                    vid.currentTime = targetTime;
+                  } catch {}
                   syncTimeBadgeDom(targetTime);
-                  setIsTransitioning(false);
-                  animRafRef.current = null;
+                  stopAnimationLoop();
                   return;
                 }
                 if (vid.paused) {
@@ -232,14 +506,20 @@ export function ProjectVisualFloorPlans({
     stopAnimationLoop();
     setIsAutoTouring(true);
     setIsTransitioning(true);
+    vid.muted = true;
+    vid.defaultMuted = true;
+    vid.playsInline = true;
     vid.playbackRate = 1.0;
     vid.loop = true;
-    void vid.play().catch(() => {});
+    if (vid.readyState === 0) vid.load();
+    void vid.play().catch(() => {
+      stopAnimationLoop();
+      setIsAutoTouring(false);
+    });
 
     const trackLoop = () => {
       const cur = vid.currentTime;
       syncTimeBadgeDom(cur);
-      // Resaltar automáticamente la etapa más cercana al frame actual
       let nearest = animatedConfig.stages[0];
       let bestDist = Infinity;
       for (const s of animatedConfig.stages) {
@@ -258,25 +538,29 @@ export function ProjectVisualFloorPlans({
   const openModal = () => {
     setModalZoom(1);
     trackClarityEvent(`ampliar_plano_2d_${projectId}_${activeStage?.id || activePlan?.id}`);
-    dialog.current?.showModal();
-    if (animatedConfig && modalVideoRef.current && activeStage) {
-      modalVideoRef.current.currentTime = activeStage.timeSec;
-      modalVideoRef.current.pause();
-    }
+    setIsModalOpen(true);
   };
 
   const closeModal = useCallback(() => {
-    stopAnimationLoop();
-    dialog.current?.close();
-    if (animatedConfig && videoRef.current && activeStage) {
-      videoRef.current.currentTime = activeStage.timeSec;
-    }
-  }, [animatedConfig, activeStage, stopAnimationLoop]);
+    setIsModalOpen(false);
+    setModalZoom(1);
+  }, []);
 
   // ============================================================================
-  // MODO 1: PLANTAS ANIMADAS INTERACTIVAS (IBIZA A14 con ISO-PLANTA.mp4)
+  // MODO 1: PLANTAS ANIMADAS INTERACTIVAS (IBIZA A14 con ISO-PLANTA.mp4 + respaldo WebP)
   // ============================================================================
   if (animatedConfig && activeStage) {
+    const showVideoLayer = isVideoFrameReady && (isTransitioning || isAutoTouring);
+    const desktopStageImg =
+      activeStage.frameImageUrl || activeStage.stillImageUrl || animatedConfig.posterUrl;
+    const mobileStageImg = activeStage.mobileImageUrl || desktopStageImg;
+    const hasMobileCrop = Boolean(activeStage.mobileImageUrl);
+    const modalImageUrl =
+      activeStage.mobileImageUrl ||
+      activeStage.frameImageUrl ||
+      activeStage.stillImageUrl ||
+      animatedConfig.posterUrl;
+
     return (
       <section
         id="planos-2d"
@@ -308,12 +592,12 @@ export function ProjectVisualFloorPlans({
           className="overflow-hidden rounded-2xl border bg-[#0B0B0E] sm:rounded-[24px] shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
           style={{ borderColor: `${accentColor}38` }}
         >
-          {/* Selector de Niveles Interactivo estilo Apple Liquid Glass / MASSA */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/10 bg-[#08090D]/95 p-3 sm:px-6 sm:py-4">
+          {/* Selector de Niveles: Grid 2x2 visible sin recortes en móvil, fila flexible en desktop */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 border-b border-white/10 bg-[#08090D]/95 p-3 sm:px-6 sm:py-4">
             <div
               role="group"
               aria-label="Seleccionar nivel animado"
-              className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0"
+              className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2 w-full lg:w-auto"
             >
               {animatedConfig.stages.map((stage, index) => {
                 const isActive = activeStage.id === stage.id;
@@ -323,7 +607,7 @@ export function ProjectVisualFloorPlans({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => animateVideoToStage(stage)}
-                    className={`flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.14em] transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0 ${
+                    className={`flex min-h-10 items-center justify-center gap-1.5 sm:gap-2 rounded-full px-3 sm:px-4 py-2 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.1em] sm:tracking-[0.14em] transition-all cursor-pointer active:scale-95 whitespace-nowrap touch-manipulation ${
                       isActive
                         ? activeBubbleClass
                         : 'apple-aqua-bubble font-semibold text-white/85 hover:text-white'
@@ -336,19 +620,19 @@ export function ProjectVisualFloorPlans({
                     >
                       {String(index + 1).padStart(2, '0')}
                     </span>
-                    <span className="sm:hidden">{stage.shortTitle}</span>
+                    <span className="sm:hidden truncate">{stage.shortTitle}</span>
                     <span className="hidden sm:inline">{stage.title}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <div className="flex items-center justify-stretch sm:justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={toggleAutoTour}
                 style={isAutoTouring ? { borderColor: accentColor, color: accentColor } : undefined}
-                className="apple-aqua-bubble-studio flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-white transition-all cursor-pointer active:scale-95"
+                className="apple-aqua-bubble-studio flex w-full sm:w-auto min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-white transition-all cursor-pointer active:scale-95 touch-manipulation"
               >
                 {isAutoTouring ? (
                   <>
@@ -365,25 +649,58 @@ export function ProjectVisualFloorPlans({
             </div>
           </div>
 
-          {/* Escenario Visual Blanco Estudio (integra 100% los bordes de ISO-PLANTA.mp4 sin cortes) */}
+          {/* Escenario Visual Blanco Estudio respaldado por WebP instantáneo para iPhone y Android */}
           <div
             id="plano-2d-preview"
-            className="relative bg-white flex flex-col items-center justify-center p-2 sm:p-6 overflow-hidden"
+            className="relative bg-white flex flex-col items-center justify-center p-2.5 sm:p-6 overflow-hidden"
           >
-            {/* Etiqueta flotante superior izquierda */}
-            <div className="apple-aqua-bubble-studio absolute top-3 left-3 sm:top-5 sm:left-5 z-10 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[10px] font-mono font-bold uppercase tracking-[0.14em] text-white shadow-xl">
-              <span
-                className={`h-2 w-2 rounded-full ${isTransitioning || isAutoTouring ? 'animate-ping' : ''}`}
-                style={{ backgroundColor: accentColor }}
-              />
-              <span>
-                {isTransitioning
-                  ? `Transición → ${activeStage.title}`
-                  : `${activeStage.title}${activeStage.areaLabel ? ` · ${activeStage.areaLabel}` : ''}`}
-              </span>
+            {/* En móvil va en flujo superior sin tapar la piscina o planta; en desktop flota en esquina */}
+            <div className="mb-2 sm:mb-0 self-start sm:self-auto sm:absolute sm:top-5 sm:left-5 z-10 max-w-full">
+              <div className="apple-aqua-bubble-studio inline-flex items-center gap-2 rounded-full px-3 py-1.5 sm:px-3.5 text-[10px] font-mono font-bold uppercase tracking-[0.12em] sm:tracking-[0.14em] text-white shadow-xl max-w-full">
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${isTransitioning || isAutoTouring ? 'animate-ping' : ''}`}
+                  style={{ backgroundColor: accentColor }}
+                />
+                <span className="truncate">
+                  {isTransitioning
+                    ? `Transición → ${activeStage.title}`
+                    : `${activeStage.title}${activeStage.areaLabel ? ` · ${activeStage.areaLabel}` : ''}`}
+                </span>
+              </div>
             </div>
 
-            <div className="relative w-full max-w-[780px] aspect-square flex items-center justify-center">
+            <div
+              className={`relative flex items-center justify-center w-full ${
+                !showVideoLayer && hasMobileCrop
+                  ? 'max-w-[440px] sm:max-w-[780px] sm:aspect-square'
+                  : 'max-w-[780px] aspect-square'
+              }`}
+            >
+              {/* Imagen WebP nítida en móvil (recorte optimizado para Planta 1 y Planta 2) */}
+              <img
+                src={encodeURI(mobileStageImg)}
+                alt={`${activeStage.title} · ${projectName}`}
+                onClick={openModal}
+                className={`sm:hidden w-full max-h-[68dvh] h-auto object-contain cursor-pointer select-none transition-opacity duration-150 ${
+                  showVideoLayer ? 'opacity-0' : 'opacity-100'
+                }`}
+              />
+
+              {/* Imagen WebP 1:1 en desktop sincronizada cuadro a cuadro con ISO-PLANTA.mp4 */}
+              <img
+                src={encodeURI(desktopStageImg)}
+                alt={`${activeStage.title} · ${projectName}`}
+                onClick={() => {
+                  const idx = animatedConfig.stages.findIndex((s) => s.id === activeStage.id);
+                  const next = animatedConfig.stages[(idx + 1) % animatedConfig.stages.length];
+                  animateVideoToStage(next);
+                }}
+                className={`hidden sm:block w-full h-full object-contain cursor-pointer select-none transition-opacity duration-150 ${
+                  showVideoLayer ? 'opacity-0' : 'opacity-100'
+                }`}
+              />
+
+              {/* Capa de video animada visible solo cuando tiene frame decodificado y está animando */}
               <video
                 ref={videoRef}
                 src={encodeURI(animatedConfig.videoUrl)}
@@ -394,14 +711,36 @@ export function ProjectVisualFloorPlans({
                 disablePictureInPicture
                 disableRemotePlayback
                 preload="auto"
+                onLoadedData={(e) => {
+                  const v = e.currentTarget;
+                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
+                }}
+                onCanPlay={(e) => {
+                  const v = e.currentTarget;
+                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
+                }}
+                onPlaying={(e) => {
+                  const v = e.currentTarget;
+                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
+                }}
+                onSeeked={(e) => {
+                  const v = e.currentTarget;
+                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
+                }}
                 onClick={() => {
                   const idx = animatedConfig.stages.findIndex((s) => s.id === activeStage.id);
                   const next = animatedConfig.stages[(idx + 1) % animatedConfig.stages.length];
                   animateVideoToStage(next);
                 }}
-                className="w-full h-full object-contain cursor-pointer select-none"
+                className={`absolute inset-0 w-full h-full object-contain select-none transition-opacity duration-150 ${
+                  showVideoLayer ? 'opacity-100 cursor-pointer' : 'opacity-0 pointer-events-none'
+                }`}
               />
             </div>
+
+            <p className="sm:hidden mt-1.5 text-[10px] font-mono text-black/55 text-center">
+              Toca &ldquo;Ampliar y hacer zoom&rdquo; para ver detalles
+            </p>
 
             {/* Botón ampliar con fondo oscuro sólido + acabado Aqua Bubble legible sobre blanco */}
             <button
@@ -411,10 +750,10 @@ export function ProjectVisualFloorPlans({
                 backgroundColor: 'rgba(11, 12, 16, 0.92)',
                 borderColor: `${accentColor}65`,
               }}
-              className="apple-aqua-bubble mt-2 sm:mt-0 sm:absolute sm:right-5 sm:bottom-5 z-10 w-full sm:w-auto flex min-h-10 sm:min-h-11 items-center justify-center gap-2 rounded-full border px-5 py-2 text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-white shadow-2xl hover:scale-[1.03] active:scale-95 transition-all cursor-pointer"
+              className="apple-aqua-bubble mt-2 sm:mt-0 sm:absolute sm:right-5 sm:bottom-5 z-10 w-full sm:w-auto flex min-h-11 items-center justify-center gap-2 rounded-full border px-5 py-2 text-[11px] font-mono font-bold uppercase tracking-[0.14em] text-white shadow-2xl hover:scale-[1.03] active:scale-95 transition-all cursor-pointer touch-manipulation"
             >
               <Maximize2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" style={{ color: accentColor }} />
-              <span>Ampliar vista</span>
+              <span>Ampliar y hacer zoom</span>
             </button>
           </div>
 
@@ -442,81 +781,32 @@ export function ProjectVisualFloorPlans({
           </div>
         </div>
 
-        {/* Modal Ampliado Interactivo */}
-        <dialog
-          ref={dialog}
-          aria-label={`Planta animada ampliada · ${projectName}`}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeModal();
+        <FullscreenFloorPlanModal
+          isOpen={isModalOpen}
+          onClose={closeModal}
+          ariaLabel={`Planta animada ampliada · ${projectName}`}
+          projectName={projectName}
+          subtitleLabel="Plantas Interactivas"
+          activeTitle={`${activeStage.title}${activeStage.areaLabel ? ` · ${activeStage.areaLabel}` : ''}`}
+          accentColor={accentColor}
+          items={animatedConfig.stages}
+          activeId={activeStage.id}
+          onSelectItem={(id) => {
+            const stage = animatedConfig.stages.find((s) => s.id === id);
+            if (stage) {
+              setModalZoom(1);
+              animateVideoToStage(stage);
+            }
           }}
-          className="fixed inset-0 m-auto max-h-[95dvh] w-[calc(100%_-_0.75rem)] sm:w-[calc(100%_-_2rem)] max-w-5xl overflow-hidden rounded-2xl border border-white/15 bg-[#0B0B0E] p-0 text-white backdrop:bg-black/90 shadow-2xl"
-        >
-          <div className="flex flex-col max-h-[95dvh]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0B0B0E] px-3 py-2.5 sm:px-5 sm:py-3.5">
-              <div className="min-w-0">
-                <span className="block text-[10px] sm:text-xs font-mono uppercase tracking-wider text-white/60 truncate">
-                  {projectName} · Plantas Interactivas
-                </span>
-                <span className="text-xs sm:text-sm font-bold" style={{ color: accentColor }}>
-                  {activeStage.title}
-                  {activeStage.areaLabel ? ` · ${activeStage.areaLabel}` : ''}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label="Cerrar vista ampliada"
-                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-              >
-                <X aria-hidden="true" className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-white/10 bg-[#08090D] px-3 py-2.5 sm:px-5">
-              {animatedConfig.stages.map((stage, index) => {
-                const isActive = activeStage.id === stage.id;
-                return (
-                  <button
-                    key={`modal-${stage.id}`}
-                    type="button"
-                    onClick={() => animateVideoToStage(stage, modalVideoRef.current)}
-                    className={`flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.12em] transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                      isActive
-                        ? activeBubbleClass
-                        : 'apple-aqua-bubble font-semibold text-white/80 hover:text-white'
-                    }`}
-                  >
-                    <span
-                      className="text-[10px]"
-                      style={!isActive ? { color: accentColor } : undefined}
-                    >
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
-                    <span>{stage.title}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex-1 overflow-auto bg-white flex items-center justify-center p-2 sm:p-4">
-              <div className="w-full max-w-[700px] aspect-square flex items-center justify-center">
-                <video
-                  ref={modalVideoRef}
-                  src={encodeURI(animatedConfig.videoUrl)}
-                  poster={encodeURI(animatedConfig.posterUrl)}
-                  muted
-                  playsInline
-                  webkit-playsinline="true"
-                  disablePictureInPicture
-                  disableRemotePlayback
-                  preload="auto"
-                  className="w-full h-full object-contain rounded-xl select-none"
-                />
-              </div>
-            </div>
-          </div>
-        </dialog>
+          imageUrl={modalImageUrl}
+          fallbackImageUrl={desktopStageImg}
+          imageAlt={`Planta ampliada de ${activeStage.title.toLowerCase()} · ${projectName}`}
+          zoom={modalZoom}
+          onChangeZoom={setModalZoom}
+          lightBackdrop={true}
+          activeBubbleClass={activeBubbleClass}
+          isAnimatedMode={true}
+        />
       </section>
     );
   }
@@ -565,7 +855,7 @@ export function ProjectVisualFloorPlans({
                   setFailedImage(null);
                   trackClarityEvent(`seleccionar_plano_2d_${projectId}_${plan.id}`);
                 }}
-                className="flex min-h-10 sm:min-h-11 items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2 py-2 sm:px-4 text-[11px] sm:text-xs font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 cursor-pointer active:scale-95 whitespace-nowrap"
+                className="flex min-h-10 sm:min-h-11 items-center justify-center sm:justify-start gap-1.5 sm:gap-2 rounded-xl px-2 py-2 sm:px-4 text-[11px] sm:text-xs font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 cursor-pointer active:scale-95 whitespace-nowrap touch-manipulation"
                 style={activePlan.id === plan.id
                   ? { backgroundColor: accentColor, color: '#060608' }
                   : { backgroundColor: '#FFFFFF08', color: '#FFFFFFA6' }}
@@ -602,13 +892,13 @@ export function ProjectVisualFloorPlans({
                     setFailedImage(activePlan.imageUrl);
                   }
                 }}
-                className="w-full max-h-[760px] object-contain rounded-xl cursor-zoom-in shadow-2xl"
+                className="w-full h-auto max-h-[68dvh] sm:max-h-[760px] object-contain rounded-xl cursor-zoom-in shadow-2xl"
               />
               {/* En desktop flota en la esquina inferior derecha sin tapar la brújula Norte; en móvil se integra debajo de la imagen */}
               <button
                 type="button"
                 onClick={openModal}
-                className="mt-2.5 sm:mt-0 sm:absolute sm:right-3 sm:bottom-3 w-full sm:w-auto flex min-h-10 sm:min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0B0B0E]/92 px-4 py-2.5 sm:py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md hover:bg-[#0B0B0E] active:scale-[0.99] transition-all cursor-pointer"
+                className="mt-2.5 sm:mt-0 sm:absolute sm:right-3 sm:bottom-3 w-full sm:w-auto flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#0B0B0E]/92 px-4 py-2.5 sm:py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md hover:bg-[#0B0B0E] active:scale-[0.99] transition-all cursor-pointer touch-manipulation"
                 style={{ borderColor: `${accentColor}45` }}
               >
                 <Maximize2 aria-hidden="true" className="h-4 w-4 shrink-0" style={{ color: accentColor }} />
@@ -641,107 +931,30 @@ export function ProjectVisualFloorPlans({
         </div>
       </div>
 
-      <dialog
-        ref={dialog}
-        aria-label={`Plano 2D ampliado · ${projectName}`}
-        onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}
-        className="fixed inset-0 m-auto max-h-[95dvh] w-[calc(100%_-_0.75rem)] sm:w-[calc(100%_-_2rem)] max-w-6xl overflow-hidden rounded-2xl border border-white/15 bg-[#0B0B0E] p-0 text-white backdrop:bg-black/90 shadow-2xl"
-      >
-        <div className="flex flex-col max-h-[95dvh]">
-          {/* Barra superior del visor ampliado con selector de pisos y zoom táctil */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0B0B0E] px-3 py-2.5 sm:px-5 sm:py-3.5">
-            <div className="min-w-0">
-              <span className="block text-[10px] sm:text-xs font-mono uppercase tracking-wider text-white/60 truncate">
-                {projectName}
-              </span>
-              <span className="text-xs sm:text-sm font-bold" style={{ color: accentColor }}>
-                {activePlan.title} · Plano 2D
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setModalZoom(z => Math.max(1, Number((z - 0.5).toFixed(2))))}
-                disabled={modalZoom <= 1}
-                aria-label="Alejar plano"
-                className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 disabled:opacity-35 text-white cursor-pointer"
-              >
-                <ZoomOut aria-hidden="true" className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setModalZoom(z => (z >= 2.5 ? 1 : Number((z + 0.75).toFixed(2))))}
-                aria-label="Acercar plano"
-                className="flex h-9 px-2.5 sm:h-10 sm:px-3 items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 text-[11px] font-mono font-bold text-white cursor-pointer"
-              >
-                <ZoomIn aria-hidden="true" className="h-3.5 w-3.5" style={{ color: accentColor }} />
-                <span>{Math.round(modalZoom * 100)}%</span>
-              </button>
-              {modalZoom > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setModalZoom(1)}
-                  aria-label="Restablecer zoom"
-                  className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 text-white cursor-pointer"
-                >
-                  <RotateCcw aria-hidden="true" className="h-4 w-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => dialog.current?.close()}
-                aria-label="Cerrar plano ampliado"
-                className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-              >
-                <X aria-hidden="true" className="h-5 w-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Selector rápido de pisos dentro del modal ampliado */}
-          <div className={`grid ${plans.length === 2 ? 'grid-cols-2' : plans.length === 1 ? 'grid-cols-1' : 'grid-cols-3'} gap-1.5 border-b border-white/10 bg-[#08080B] px-3 py-2 sm:flex sm:px-5`}>
-            {plans.map((plan, index) => (
-              <button
-                key={`modal-${plan.id}`}
-                type="button"
-                onClick={() => {
-                  setSelectedId(plan.id);
-                  setModalZoom(1);
-                }}
-                className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap sm:px-3.5"
-                style={activePlan.id === plan.id
-                  ? { backgroundColor: accentColor, color: '#060608' }
-                  : { backgroundColor: '#FFFFFF08', color: '#FFFFFFA6' }}
-              >
-                <span className="font-mono text-[10px] opacity-65">{String(index + 1).padStart(2, '0')}</span>
-                <span className="truncate">{plan.title}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Área de desplazamiento táctil para inspeccionar cotas en móvil */}
-          <div className="flex-1 overflow-auto p-2 sm:p-5 bg-[#060709] touch-pan-x touch-pan-y">
-            {hasImage && (
-              <div
-                className="mx-auto flex items-center justify-center transition-all duration-200"
-                style={{
-                  width: modalZoom > 1 ? `${modalZoom * 100}%` : '100%',
-                }}
-              >
-                <img
-                  src={encodeURI(activePlan.imageUrl)}
-                  alt={`Plano ampliado de ${activePlan.title.toLowerCase()}`}
-                  onClick={() => setModalZoom(z => (z === 1 ? 1.75 : 1))}
-                  className={`h-auto w-full max-w-full object-contain rounded-xl select-none ${
-                    modalZoom === 1 ? 'max-h-[72dvh] cursor-zoom-in' : 'cursor-zoom-out'
-                  }`}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      </dialog>
+      {hasImage && (
+        <FullscreenFloorPlanModal
+          isOpen={isModalOpen}
+          onClose={closeModal}
+          ariaLabel={`Plano 2D ampliado · ${projectName}`}
+          projectName={projectName}
+          subtitleLabel="Plano 2D"
+          activeTitle={`${activePlan.title} · Plano 2D`}
+          accentColor={accentColor}
+          items={plans}
+          activeId={activePlan.id}
+          onSelectItem={(id) => {
+            setSelectedId(id);
+            setModalZoom(1);
+          }}
+          imageUrl={activePlan.imageUrl}
+          fallbackImageUrl={getOptimizedWebpUrl(activePlan.imageUrl)}
+          imageAlt={`Plano ampliado de ${activePlan.title.toLowerCase()} · ${projectName}`}
+          zoom={modalZoom}
+          onChangeZoom={setModalZoom}
+          lightBackdrop={false}
+          isAnimatedMode={false}
+        />
+      )}
     </section>
   );
 }

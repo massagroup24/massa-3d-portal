@@ -12,6 +12,8 @@ export interface AnimatedFloorPlanStage {
   areaLabel?: string;
   description: string;
   stillImageUrl?: string;
+  frameImageUrl?: string;
+  mobileImageUrl?: string;
 }
 
 export interface ProjectAnimatedFloorPlanConfig {
@@ -39,7 +41,7 @@ export const PROJECT_VISUAL_PLANS: Record<string, ProjectVisualPlan[]> = {
 export const PROJECT_ANIMATED_FLOOR_PLANS: Record<string, ProjectAnimatedFloorPlanConfig> = {
   project_ibiza_a14: {
     videoUrl: '/IBIZA A14/ISO-PLANTA.mp4',
-    posterUrl: '/IBIZA A14/PLANTA 1.jpg',
+    posterUrl: '/IBIZA A14/web/iso-planta-1.webp',
     durationSec: 9.59,
     stages: [
       {
@@ -50,6 +52,7 @@ export const PROJECT_ANIMATED_FLOOR_PLANS: Record<string, ProjectAnimatedFloorPl
         areaLabel: '700,00 m² Lote',
         description: 'Volumetría exterior completa con cubierta, aleros, car-port y zona de piscina.',
         stillImageUrl: '/IBIZA A14/01-F004.jpg',
+        frameImageUrl: '/IBIZA A14/web/iso-exterior.webp',
       },
       {
         id: 'nivel-1',
@@ -59,6 +62,8 @@ export const PROJECT_ANIMATED_FLOOR_PLANS: Record<string, ProjectAnimatedFloorPl
         areaLabel: '236,89 m²',
         description: 'Área social integrada, cocina con isla, estudio, habitación auxiliar, deck y piscina (59,32 m²).',
         stillImageUrl: '/IBIZA A14/PLANTA 1.jpg',
+        frameImageUrl: '/IBIZA A14/web/iso-planta-1.webp',
+        mobileImageUrl: '/IBIZA A14/web/iso-planta-1-crop.webp',
       },
       {
         id: 'nivel-2',
@@ -68,6 +73,8 @@ export const PROJECT_ANIMATED_FLOOR_PLANS: Record<string, ProjectAnimatedFloorPl
         areaLabel: '168,00 m²',
         description: 'Master Suite con vestier y baño privado, doble altura y suites auxiliares con balcón.',
         stillImageUrl: '/IBIZA A14/PLANTA 2.jpg',
+        frameImageUrl: '/IBIZA A14/web/iso-planta-2.webp',
+        mobileImageUrl: '/IBIZA A14/web/iso-planta-2-crop.webp',
       },
       {
         id: 'cubierta',
@@ -76,6 +83,7 @@ export const PROJECT_ANIMATED_FLOOR_PLANS: Record<string, ProjectAnimatedFloorPl
         timeSec: 9.45,
         areaLabel: '264,10 m²',
         description: 'Sistema de cubierta arquitectónica con voladizos perimetrales e iluminación cenital.',
+        frameImageUrl: '/IBIZA A14/web/iso-cubierta.webp',
       },
     ],
   },

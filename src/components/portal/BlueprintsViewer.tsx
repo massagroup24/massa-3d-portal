@@ -185,9 +185,9 @@ export function BlueprintsViewer({ blueprints, projectName }: BlueprintsViewerPr
         className="p-0 overflow-hidden border-white/10 relative h-[420px] sm:h-[520px] md:h-[650px] flex flex-col bg-[#0F0F10]"
       >
         {/* Floating Toolbar on Top */}
-        <div className="absolute top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
+        <div className="absolute top-2.5 left-2.5 right-2.5 sm:top-4 sm:left-4 sm:right-4 z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pointer-events-none">
           {/* Blueprint Title badge */}
-          <div className="pointer-events-auto bg-black/80 backdrop-blur-xl border border-white/15 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2 text-xs text-white max-w-[62%] sm:max-w-none">
+          <div className="pointer-events-auto bg-black/80 backdrop-blur-xl border border-white/15 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2 text-xs text-white max-w-full sm:max-w-[55%]">
             <div className="flex items-center gap-1.5 sm:gap-2 font-semibold truncate">
               <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9CD01A] shrink-0" />
               <span className="truncate">{activeBlueprint?.title}</span>
@@ -200,42 +200,49 @@ export function BlueprintsViewer({ blueprints, projectName }: BlueprintsViewerPr
           </div>
 
           {/* Canvas Controls */}
-          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 bg-black/80 backdrop-blur-xl border border-white/15 p-1 sm:p-1.5 rounded-2xl shadow-xl shrink-0">
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 bg-black/80 backdrop-blur-xl border border-white/15 p-1 sm:p-1.5 rounded-2xl shadow-xl shrink-0 self-start sm:self-auto max-w-full overflow-x-auto no-scrollbar">
             <button
+              type="button"
               onClick={() => setScale((s) => Math.min(s + 0.25, 3.5))}
-              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-white transition"
+              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-white transition shrink-0 cursor-pointer"
               title="Acercar plano (+)"
+              aria-label="Acercar plano"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={() => setScale((s) => Math.max(s - 0.25, 0.6))}
-              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-white transition"
+              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-white transition shrink-0 cursor-pointer"
               title="Alejar plano (-)"
+              aria-label="Alejar plano"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={resetView}
-              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-white transition"
+              className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/15 flex items-center justify-center text-white transition shrink-0 cursor-pointer"
               title="Centrar y restablecer"
+              aria-label="Restablecer vista del plano"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
 
-            <div className="w-[1px] h-4 bg-white/20 mx-1" />
+            <div className="w-[1px] h-4 bg-white/20 mx-0.5 sm:mx-1 shrink-0" />
 
             {/* Contrast / CAD filter button */}
             <button
+              type="button"
               onClick={() => setIsHighContrast(!isHighContrast)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 transition shrink-0 whitespace-nowrap cursor-pointer ${
                 isHighContrast
                   ? 'bg-[#9CD01A] text-black font-bold'
                   : 'bg-white/5 hover:bg-white/15 text-white'
               }`}
               title="Alternar estilo CAD negativo"
             >
-              <span>{isHighContrast ? 'Modo CAD' : 'Modo Estándar'}</span>
+              <span>{isHighContrast ? 'Modo CAD' : 'Estándar'}</span>
             </button>
 
             {/* Download Blueprint */}
@@ -244,8 +251,9 @@ export function BlueprintsViewer({ blueprints, projectName }: BlueprintsViewerPr
               download={`${projectName}_${activeBlueprint?.title}.jpg`}
               target="_blank"
               rel="noreferrer"
-              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition"
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition shrink-0"
               title="Descargar plano en alta calidad"
+              aria-label="Descargar plano en alta calidad"
             >
               <Download className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Exportar</span>
@@ -264,7 +272,7 @@ export function BlueprintsViewer({ blueprints, projectName }: BlueprintsViewerPr
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
           onWheel={handleWheel}
-          className={`w-full h-full relative overflow-hidden flex items-center justify-center select-none ${
+          className={`w-full h-full relative overflow-hidden flex items-center justify-center select-none touch-none pt-16 pb-12 sm:pt-12 sm:pb-12 px-2 ${
             isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
           style={{
@@ -274,7 +282,7 @@ export function BlueprintsViewer({ blueprints, projectName }: BlueprintsViewerPr
         >
           {/* Blueprint Inner Transformation Layer */}
           <div
-            className="relative transition-transform duration-75 origin-center"
+            className="relative max-w-full max-h-full transition-transform duration-75 origin-center"
             style={{
               transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`
             }}
@@ -283,7 +291,7 @@ export function BlueprintsViewer({ blueprints, projectName }: BlueprintsViewerPr
               src={activeBlueprint?.storage_path}
               alt={activeBlueprint?.title}
               draggable={false}
-              className={`max-w-[850px] max-h-[550px] w-auto h-auto object-contain rounded-xl transition-all duration-300 shadow-2xl ${
+              className={`max-w-[min(90vw,850px)] max-h-[260px] sm:max-h-[400px] md:max-h-[530px] w-auto h-auto object-contain rounded-xl transition-all duration-300 shadow-2xl ${
                 isHighContrast
                   ? 'filter invert hue-rotate-180 brightness-110 contrast-125'
                   : 'brightness-95 contrast-105'
@@ -291,51 +299,73 @@ export function BlueprintsViewer({ blueprints, projectName }: BlueprintsViewerPr
             />
 
             {/* Architectural Area Pins / Hotspots */}
-            {activeMarkers.map((marker) => (
-              <div
-                key={marker.id}
-                className="absolute transform -translate-x-1/2 -translate-y-1/2 group z-10"
-                style={{ left: `${marker.x}%`, top: `${marker.y}%` }}
-                onMouseEnter={() => setHoveredMarker(marker)}
-                onMouseLeave={() => setHoveredMarker(null)}
-              >
-                {/* Glowing Radar Pulse Pin */}
-                <div className="relative cursor-pointer">
-                  <div className="w-6 h-6 rounded-full bg-[#9CD01A]/30 animate-ping absolute inset-0" />
-                  <div className="w-6 h-6 rounded-full bg-black/80 border border-[#9CD01A] flex items-center justify-center text-[#9CD01A] shadow-[0_0_12px_rgba(156,208,26,0.5)] group-hover:scale-125 transition-transform">
-                    <MapPin className="w-3.5 h-3.5" />
-                  </div>
-                </div>
+            {activeMarkers.map((marker) => {
+              const isSelected = hoveredMarker?.id === marker.id;
+              return (
+                <div
+                  key={marker.id}
+                  className="absolute transform -translate-x-1/2 -translate-y-1/2 group z-10"
+                  style={{ left: `${marker.x}%`, top: `${marker.y}%` }}
+                  onMouseEnter={() => setHoveredMarker(marker)}
+                  onMouseLeave={() => setHoveredMarker(null)}
+                >
+                  {/* Glowing Radar Pulse Pin */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHoveredMarker((prev) => (prev?.id === marker.id ? null : marker));
+                    }}
+                    aria-label={`${marker.name} (${marker.area})`}
+                    className="relative cursor-pointer p-1.5 -m-1.5 touch-manipulation"
+                  >
+                    <div className="w-6 h-6 rounded-full bg-[#9CD01A]/30 animate-ping absolute inset-1.5 pointer-events-none" />
+                    <div
+                      className={`w-6 h-6 rounded-full bg-black/80 border border-[#9CD01A] flex items-center justify-center text-[#9CD01A] shadow-[0_0_12px_rgba(156,208,26,0.5)] transition-transform ${
+                        isSelected ? 'scale-125 bg-[#9CD01A] text-black' : 'group-hover:scale-125'
+                      }`}
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                    </div>
+                  </button>
 
-                {/* Floating Tooltip with Area */}
-                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-30">
-                  <div className="bg-black/90 backdrop-blur-xl border border-white/20 px-3 py-1.5 rounded-xl whitespace-nowrap shadow-xl text-center">
-                    <p className="text-xs font-bold text-white">{marker.name}</p>
-                    <p className="text-[10px] font-mono text-[#9CD01A]">{marker.area}</p>
+                  {/* Floating Tooltip with Area */}
+                  <div
+                    className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 pointer-events-none transition-opacity duration-200 z-30 ${
+                      isSelected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                  >
+                    <div className="bg-black/90 backdrop-blur-xl border border-white/20 px-3 py-1.5 rounded-xl whitespace-nowrap shadow-xl text-center">
+                      <p className="text-xs font-bold text-white">{marker.name}</p>
+                      <p className="text-[10px] font-mono text-[#9CD01A]">{marker.area}</p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
         {/* Bottom Legend and Info Bar */}
-        <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
-          <div className="pointer-events-auto bg-black/70 backdrop-blur-xl border border-white/15 px-4 py-2 rounded-2xl flex items-center gap-3 text-xs text-[#A3A3A3]">
-            <div className="flex items-center gap-1.5 text-white/80">
-              <Info className="w-3.5 h-3.5 text-[#9CD01A]" />
+        <div className="absolute bottom-2.5 left-2.5 right-2.5 sm:bottom-4 sm:left-4 sm:right-4 z-20 flex items-center justify-between gap-2 pointer-events-none">
+          <div className="pointer-events-auto bg-black/75 backdrop-blur-xl border border-white/15 px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2 text-[11px] sm:text-xs text-[#A3A3A3] min-w-0">
+            <div className="flex items-center gap-1.5 text-white/85 truncate">
+              <Info className="w-3.5 h-3.5 text-[#9CD01A] shrink-0" />
               {hoveredMarker ? (
-                <span>
-                  Área enfocada: <strong className="text-white">{hoveredMarker.name}</strong> ({hoveredMarker.area})
+                <span className="truncate">
+                  Área: <strong className="text-white">{hoveredMarker.name}</strong> ({hoveredMarker.area})
                 </span>
               ) : (
-                <span>Arrastra para mover • Rueda para zoom • Haz hover en los puntos de área</span>
+                <>
+                  <span className="sm:hidden truncate">Arrastra para mover · Toca un punto</span>
+                  <span className="hidden sm:inline">Arrastra para mover • Rueda para zoom • Haz hover en los puntos de área</span>
+                </>
               )}
             </div>
           </div>
 
-          <div className="pointer-events-auto bg-black/70 backdrop-blur-xl border border-white/15 px-3 py-1.5 rounded-2xl text-[11px] font-mono text-[#9CD01A]">
-            Zoom: {Math.round(scale * 100)}%
+          <div className="pointer-events-auto bg-black/75 backdrop-blur-xl border border-white/15 px-2.5 py-1.5 sm:px-3 rounded-2xl text-[10px] sm:text-[11px] font-mono text-[#9CD01A] shrink-0">
+            {Math.round(scale * 100)}%
           </div>
         </div>
       </GlassCard>

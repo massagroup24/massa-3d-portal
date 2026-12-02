@@ -417,12 +417,12 @@ export function OverlayUI({
             )}
 
             {/* Imagen del plano axonométrico en Celular */}
-            <div className="relative bg-black/60 rounded-2xl overflow-hidden border border-white/10 flex items-center justify-center p-2 max-h-[44vh] shadow-inner">
-              <div className="relative inline-block w-fit h-fit max-w-full max-h-[40vh]">
+            <div className="relative bg-black/60 rounded-2xl overflow-hidden border border-white/10 flex items-center justify-center p-2 max-h-[50dvh] shadow-inner">
+              <div className="relative inline-flex items-center justify-center max-w-[min(88vw,360px)] max-h-[46dvh]">
                 <img 
                   src={activeMinimapImage} 
                   alt="Plano del proyecto" 
-                  className="block max-w-full max-h-[40vh] w-auto h-auto object-contain opacity-95 rounded-lg mx-auto"
+                  className="block max-w-full max-h-[46dvh] w-auto h-auto object-contain opacity-95 rounded-lg"
                   onError={(e) => {
                     (e.target as HTMLImageElement).style.display = 'none';
                   }}

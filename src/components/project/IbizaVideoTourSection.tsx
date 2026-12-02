@@ -75,6 +75,7 @@ function IbizaAnimatedMinimap({
   const safetyTimerRef = useRef<number | null>(null);
   const hasSeededRef = useRef(false);
   const [isAnimatingFloor, setIsAnimatingFloor] = useState(false);
+  const [hasVideoFrame, setHasVideoFrame] = useState(false);
 
   const floorConfig = IBIZA_MINIMAP_FLOORS[minimapFloor];
 
@@ -234,15 +235,22 @@ function IbizaAnimatedMinimap({
         })}
       </div>
 
-      {/* Lienzo cuadrado de ISO-PLANTA.mp4 con puntos clicables exactos */}
+      {/* Lienzo cuadrado de ISO-PLANTA.mp4 respaldado por WebP + puntos clicables exactos */}
       <div
         className={`relative mx-auto w-full overflow-hidden rounded-2xl border border-white/15 bg-white shadow-inner ${
-          compact ? 'max-w-[min(78vw,300px)] aspect-square' : 'max-w-[340px] aspect-square'
+          compact ? 'max-w-[min(92vw,380px)] aspect-square' : 'max-w-[340px] aspect-square'
         }`}
       >
+        <img
+          src={encodeURI(floorConfig.imageUrl)}
+          alt={floorConfig.label}
+          className="absolute inset-0 h-full w-full object-contain select-none pointer-events-none"
+        />
+
         <video
           ref={mapVideoRef}
           src={encodeURI('/IBIZA A14/ISO-PLANTA.mp4')}
+          poster={encodeURI(floorConfig.imageUrl)}
           muted
           playsInline
           webkit-playsinline="true"
@@ -253,17 +261,23 @@ function IbizaAnimatedMinimap({
             hasSeededRef.current = true;
             scrubToFloor(minimapFloor, true);
           }}
-          onLoadedData={() => {
+          onLoadedData={(e) => {
+            const v = e.currentTarget;
+            if (v.readyState >= 2 && v.videoWidth > 0) setHasVideoFrame(true);
             hasSeededRef.current = true;
             scrubToFloor(minimapFloor, true);
           }}
-          onCanPlay={() => {
+          onCanPlay={(e) => {
+            const v = e.currentTarget;
+            if (v.readyState >= 2 && v.videoWidth > 0) setHasVideoFrame(true);
             if (!hasSeededRef.current) {
               hasSeededRef.current = true;
               scrubToFloor(minimapFloor, true);
             }
           }}
-          className="h-full w-full object-contain select-none pointer-events-none"
+          className={`relative z-[1] h-full w-full object-contain select-none pointer-events-none transition-opacity duration-150 ${
+            isAnimatingFloor && hasVideoFrame ? 'opacity-100' : 'opacity-0'
+          }`}
         />
 
         {/* Indicador sutil de piso activo */}
@@ -294,13 +308,19 @@ function IbizaAnimatedMinimap({
                   onClick={() => onSelectNode(node.id)}
                   title={`${node.code} · ${node.title}`}
                   aria-label={`Ir a ${node.code} ${node.title}`}
-                  className="flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center cursor-pointer touch-manipulation active:scale-90"
+                  className={`flex items-center justify-center cursor-pointer touch-manipulation active:scale-90 ${
+                    compact ? 'h-8 w-8 sm:h-9 sm:w-9' : 'h-11 w-11 sm:h-9 sm:w-9'
+                  }`}
                 >
                   <span
-                    className={`flex items-center justify-center rounded-full border-2 font-mono text-[9px] sm:text-[8px] font-black transition-all shadow-md ${
-                      isActive
-                        ? 'h-6 w-6 scale-115 text-black'
-                        : 'h-5 w-5 bg-[#08090D]/90 text-white hover:scale-110'
+                    className={`flex items-center justify-center rounded-full border-2 font-mono font-black transition-all shadow-md ${
+                      compact
+                        ? isActive
+                          ? 'h-5 w-5 text-[8.5px] scale-115 text-black'
+                          : 'h-4 w-4 text-[7.5px] bg-[#08090D]/90 text-white hover:scale-110'
+                        : isActive
+                        ? 'h-6 w-6 text-[9px] sm:text-[8px] scale-115 text-black'
+                        : 'h-5 w-5 text-[9px] sm:text-[8px] bg-[#08090D]/90 text-white hover:scale-110'
                     }`}
                     style={
                       isActive
@@ -1139,52 +1159,59 @@ export const IbizaVideoTourSection: React.FC<IbizaVideoTourSectionProps> = ({
     </div>
   );
 
-  const renderMobileMapSheet = () => (
-    <div className="fixed inset-0 z-[120] lg:hidden flex flex-col justify-end overscroll-none">
-      <div
-        className="absolute inset-0 bg-black/75 backdrop-blur-sm"
-        onClick={() => setIsMobileMapOpen(false)}
-      />
-      <div
-        style={{
-          paddingBottom: 'max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
-          paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
-          paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
-        }}
-        className="relative z-10 max-h-[88dvh] overflow-y-auto overscroll-contain touch-pan-y rounded-t-3xl border-t border-white/20 bg-[#0B0C10] p-4 shadow-2xl"
-      >
-        <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-white/25" />
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <MapIcon className="h-4 w-4" style={{ color: accentColor }} />
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
-              Plano Vivo · {projectName}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsMobileMapOpen(false)}
-            aria-label="Cerrar plano interactivo"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white active:scale-95 touch-manipulation"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <IbizaAnimatedMinimap
-          currentNode={currentNode}
-          minimapFloor={minimapFloor}
-          onSelectFloor={setMinimapFloor}
-          onSelectNode={(id) => {
-            navigateToNode(id, 'mobile_minimap');
-            setIsMobileMapOpen(false);
-          }}
-          accentColor={accentColor}
-          compact
+  const renderMobileMapSheet = () => {
+    const sheet = (
+      <div className="fixed inset-0 z-[130] lg:hidden flex flex-col justify-end overscroll-none">
+        <div
+          className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+          onClick={() => setIsMobileMapOpen(false)}
         />
+        <div
+          style={{
+            paddingBottom: 'max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
+            paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
+            paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
+          }}
+          className="relative z-10 max-h-[88dvh] overflow-y-auto overscroll-contain touch-pan-y rounded-t-3xl border-t border-white/20 bg-[#0B0C10] p-4 shadow-2xl"
+        >
+          <div className="mx-auto mb-3 h-1 w-12 rounded-full bg-white/25" />
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <MapIcon className="h-4 w-4" style={{ color: accentColor }} />
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-white">
+                Plano Vivo · {projectName}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsMobileMapOpen(false)}
+              aria-label="Cerrar plano interactivo"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white active:scale-95 touch-manipulation"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <IbizaAnimatedMinimap
+            currentNode={currentNode}
+            minimapFloor={minimapFloor}
+            onSelectFloor={setMinimapFloor}
+            onSelectNode={(id) => {
+              navigateToNode(id, 'mobile_minimap');
+              setIsMobileMapOpen(false);
+            }}
+            accentColor={accentColor}
+            compact
+          />
+        </div>
       </div>
-    </div>
-  );
+    );
+
+    if (typeof document !== 'undefined') {
+      return createPortal(sheet, document.body);
+    }
+    return sheet;
+  };
 
   const renderEmbeddedWorkspace = () => (
     <div

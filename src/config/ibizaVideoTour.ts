@@ -31,7 +31,7 @@ export interface IbizaVideoTourNode {
 
 export const IBIZA_MINIMAP_FLOORS: Record<
   IbizaMinimapFloor,
-  { id: IbizaMinimapFloor; label: string; shortLabel: string; timeSec: number; areaLabel: string }
+  { id: IbizaMinimapFloor; label: string; shortLabel: string; timeSec: number; areaLabel: string; imageUrl: string }
 > = {
   isometria: {
     id: 'isometria',
@@ -39,6 +39,7 @@ export const IBIZA_MINIMAP_FLOORS: Record<
     shortLabel: 'Isometría',
     timeSec: 0.15,
     areaLabel: '700,00 m² Lote A14',
+    imageUrl: '/IBIZA A14/web/iso-exterior.webp',
   },
   'planta-1': {
     id: 'planta-1',
@@ -46,6 +47,7 @@ export const IBIZA_MINIMAP_FLOORS: Record<
     shortLabel: 'Planta 1',
     timeSec: 4.15,
     areaLabel: '236,89 m² + Piscina',
+    imageUrl: '/IBIZA A14/web/iso-planta-1.webp',
   },
   'planta-2': {
     id: 'planta-2',
@@ -53,6 +55,7 @@ export const IBIZA_MINIMAP_FLOORS: Record<
     shortLabel: 'Planta 2',
     timeSec: 6.95,
     areaLabel: '168,00 m² Privados',
+    imageUrl: '/IBIZA A14/web/iso-planta-2.webp',
   },
 };
 
