@@ -18,6 +18,7 @@ export interface AnimatedFloorPlanStage {
 
 export interface ProjectAnimatedFloorPlanConfig {
   videoUrl: string;
+  reverseVideoUrl?: string;
   posterUrl: string;
   durationSec: number;
   stages: AnimatedFloorPlanStage[];
@@ -40,9 +41,10 @@ export const PROJECT_VISUAL_PLANS: Record<string, ProjectVisualPlan[]> = {
 // Configuración de animación interactiva de plantas por transición de video
 export const PROJECT_ANIMATED_FLOOR_PLANS: Record<string, ProjectAnimatedFloorPlanConfig> = {
   project_ibiza_a14: {
-    videoUrl: '/IBIZA A14/ISO-PLANTA.mp4',
+    videoUrl: '/IBIZA A14/web/iso-planta-fwd.mp4',
+    reverseVideoUrl: '/IBIZA A14/web/iso-planta-rev.mp4',
     posterUrl: '/IBIZA A14/web/iso-planta-1.webp',
-    durationSec: 9.59,
+    durationSec: 9.57,
     stages: [
       {
         id: 'iso-exterior',

@@ -62,6 +62,8 @@ interface AnimatedMinimapProps {
   compact?: boolean;
 }
 
+const MINIMAP_DURATION_SEC = 9.57;
+
 function IbizaAnimatedMinimap({
   currentNode,
   minimapFloor,
@@ -70,14 +72,20 @@ function IbizaAnimatedMinimap({
   accentColor,
   compact = false,
 }: AnimatedMinimapProps) {
-  const mapVideoRef = useRef<HTMLVideoElement | null>(null);
+  const fwdMapVideoRef = useRef<HTMLVideoElement | null>(null);
+  const revMapVideoRef = useRef<HTMLVideoElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
-  const hasSeededRef = useRef(false);
+  const tokenRef = useRef<number>(0);
+  const currentTimeRef = useRef<number>(IBIZA_MINIMAP_FLOORS[minimapFloor].timeSec);
+  const lastHandledFloorRef = useRef<IbizaMinimapFloor>(minimapFloor);
+  const [settledFloor, setSettledFloor] = useState<IbizaMinimapFloor>(minimapFloor);
+  const [activeSlot, setActiveSlot] = useState<'fwd' | 'rev' | null>(null);
   const [isAnimatingFloor, setIsAnimatingFloor] = useState(false);
-  const [hasVideoFrame, setHasVideoFrame] = useState(false);
+  const [isVideoVisible, setIsVideoVisible] = useState(false);
 
   const floorConfig = IBIZA_MINIMAP_FLOORS[minimapFloor];
+  const settledFloorConfig = IBIZA_MINIMAP_FLOORS[settledFloor];
 
   const visiblePins = useMemo(() => {
     if (minimapFloor === 'isometria') {
@@ -95,7 +103,8 @@ function IbizaAnimatedMinimap({
       .map((node) => ({ node, pos: node.minimapPosition }));
   }, [minimapFloor]);
 
-  const stopScrub = useCallback(() => {
+  const stopScrub = useCallback((hideVideo = true) => {
+    tokenRef.current += 1;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -104,117 +113,177 @@ function IbizaAnimatedMinimap({
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
-    const vid = mapVideoRef.current;
-    if (vid && !vid.paused) vid.pause();
+    if (fwdMapVideoRef.current && !fwdMapVideoRef.current.paused) {
+      fwdMapVideoRef.current.pause();
+    }
+    if (revMapVideoRef.current && !revMapVideoRef.current.paused) {
+      revMapVideoRef.current.pause();
+    }
+    if (hideVideo) {
+      setIsVideoVisible(false);
+    }
     setIsAnimatingFloor(false);
   }, []);
 
-  const scrubToFloor = useCallback(
-    (targetFloor: IbizaMinimapFloor, immediate = false) => {
-      const vid = mapVideoRef.current;
+  const animateToFloor = useCallback(
+    (targetFloor: IbizaMinimapFloor) => {
+      lastHandledFloorRef.current = targetFloor;
+      const fromTime = currentTimeRef.current;
       const targetTime = IBIZA_MINIMAP_FLOORS[targetFloor].timeSec;
-      if (!vid || vid.readyState < 1) return;
+      const delta = targetTime - fromTime;
 
-      stopScrub();
-      vid.muted = true;
-      vid.defaultMuted = true;
-      vid.playsInline = true;
-
-      const delta = targetTime - vid.currentTime;
-      if (immediate || Math.abs(delta) < 0.08) {
-        vid.currentTime = targetTime;
-        setIsAnimatingFloor(false);
+      if (Math.abs(delta) < 0.08) {
+        stopScrub(true);
+        currentTimeRef.current = targetTime;
+        setSettledFloor(targetFloor);
         return;
       }
 
+      const isForward = delta > 0;
+      const slot: 'fwd' | 'rev' = isForward ? 'fwd' : 'rev';
+      const vid = isForward ? fwdMapVideoRef.current : revMapVideoRef.current;
+      const otherVid = isForward ? revMapVideoRef.current : fwdMapVideoRef.current;
+
+      if (!vid) {
+        stopScrub(true);
+        currentTimeRef.current = targetTime;
+        setSettledFloor(targetFloor);
+        return;
+      }
+
+      stopScrub(false);
+      const myToken = ++tokenRef.current;
+
+      if (otherVid) {
+        otherVid.pause();
+        if (otherVid.readyState === 0) otherVid.load();
+      }
+
+      setIsVideoVisible(false);
+      setActiveSlot(slot);
       setIsAnimatingFloor(true);
 
-      const startManualSeekLoop = (direction: 1 | -1) => {
-        vid.pause();
-        let lastFrameTime = performance.now();
-        let virtualTime = vid.currentTime;
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.playsInline = true;
+      vid.loop = false;
+      try {
+        vid.playbackRate = 1.45;
+      } catch {}
 
-        const tickManual = (now: number) => {
-          const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
-          lastFrameTime = now;
-          const v = mapVideoRef.current;
-          if (!v) return;
-
-          virtualTime =
-            direction > 0
-              ? Math.min(targetTime, virtualTime + dt * 1.65)
-              : Math.max(targetTime, virtualTime - dt * 1.65);
-
-          const reached =
-            direction > 0 ? virtualTime >= targetTime - 0.02 : virtualTime <= targetTime + 0.02;
-
-          if (!v.seeking || reached) {
-            v.currentTime = reached ? targetTime : virtualTime;
-          }
-
-          if (reached) {
-            stopScrub();
-            return;
-          }
-          rafRef.current = requestAnimationFrame(tickManual);
+      const getBounds = () => {
+        const actualDur =
+          vid.duration && Number.isFinite(vid.duration) && vid.duration > 1
+            ? vid.duration
+            : MINIMAP_DURATION_SEC;
+        if (isForward) {
+          return { actualDur, start: fromTime, end: targetTime };
+        }
+        return {
+          actualDur,
+          start: Math.max(0, actualDur - fromTime),
+          end: Math.min(actualDur, actualDur - targetTime),
         };
-        rafRef.current = requestAnimationFrame(tickManual);
       };
 
-      const maxWaitMs = Math.round(Math.abs(delta) * 1100 + 900);
+      let hasSeeked = false;
+      const applyStartSeek = () => {
+        if (hasSeeked || vid.readyState < 1 || tokenRef.current !== myToken) return;
+        hasSeeked = true;
+        const { start } = getBounds();
+        try {
+          vid.currentTime = start;
+        } catch {}
+      };
+
+      if (vid.readyState >= 1) {
+        applyStartSeek();
+      } else {
+        vid.addEventListener(
+          'loadedmetadata',
+          () => {
+            if (tokenRef.current === myToken) applyStartSeek();
+          },
+          { once: true }
+        );
+      }
+
+      const maxWaitMs = Math.round(Math.abs(delta) * 1400 + 4500);
       safetyTimerRef.current = window.setTimeout(() => {
-        const v = mapVideoRef.current;
-        if (v) v.currentTime = targetTime;
-        stopScrub();
+        if (tokenRef.current !== myToken) return;
+        currentTimeRef.current = targetTime;
+        setSettledFloor(targetFloor);
+        stopScrub(true);
       }, maxWaitMs);
 
-      if (delta > 0) {
-        vid.playbackRate = 1.45;
-        const playPromise = vid.play();
+      const finishTransition = () => {
+        if (tokenRef.current !== myToken) return;
+        const { end } = getBounds();
+        vid.pause();
+        try {
+          vid.currentTime = end;
+        } catch {}
+        currentTimeRef.current = targetTime;
+        setSettledFloor(targetFloor);
+        stopScrub(true);
+      };
 
-        if (playPromise && typeof playPromise.then === 'function') {
-          playPromise
-            .then(() => {
-              const tickForward = () => {
-                const v = mapVideoRef.current;
-                if (!v) return;
-                if (v.currentTime >= targetTime - 0.04 || v.ended) {
-                  v.pause();
-                  v.currentTime = targetTime;
-                  stopScrub();
-                  return;
-                }
-                if (v.paused) {
-                  startManualSeekLoop(1);
-                  return;
-                }
-                rafRef.current = requestAnimationFrame(tickForward);
-              };
-              rafRef.current = requestAnimationFrame(tickForward);
-            })
-            .catch(() => {
-              startManualSeekLoop(1);
-            });
-        } else {
-          startManualSeekLoop(1);
-        }
+      const playPromise = vid.play();
+      const startTracking = () => {
+        if (tokenRef.current !== myToken) return;
+        if (!hasSeeked && vid.readyState >= 1) applyStartSeek();
+
+        const tickPlay = () => {
+          if (tokenRef.current !== myToken) return;
+          if (!hasSeeked && vid.readyState >= 1) applyStartSeek();
+
+          const { start, end, actualDur } = getBounds();
+          const readyFrame =
+            hasSeeked && !vid.seeking && vid.readyState >= 2 && vid.currentTime >= start - 0.25;
+
+          if (readyFrame) {
+            setIsVideoVisible(true);
+            currentTimeRef.current = isForward
+              ? vid.currentTime
+              : Math.max(0, actualDur - vid.currentTime);
+          }
+
+          if (hasSeeked && (vid.currentTime >= end - 0.04 || vid.ended)) {
+            finishTransition();
+            return;
+          }
+          rafRef.current = requestAnimationFrame(tickPlay);
+        };
+        rafRef.current = requestAnimationFrame(tickPlay);
+      };
+
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(startTracking)
+          .catch(() => {
+            if (tokenRef.current !== myToken) return;
+            currentTimeRef.current = targetTime;
+            setSettledFloor(targetFloor);
+            stopScrub(true);
+          });
       } else {
-        startManualSeekLoop(-1);
+        startTracking();
       }
     },
     [stopScrub]
   );
 
+  // Sincroniza cambios de piso disparados externamente (ej. al cambiar de ambiente en el tour)
   useEffect(() => {
-    if (!hasSeededRef.current) return;
-    scrubToFloor(minimapFloor, false);
-  }, [minimapFloor, scrubToFloor]);
+    if (lastHandledFloorRef.current === minimapFloor) return;
+    animateToFloor(minimapFloor);
+  }, [minimapFloor, animateToFloor]);
 
-  useEffect(() => () => stopScrub(), [stopScrub]);
+  useEffect(() => () => stopScrub(true), [stopScrub]);
 
   return (
     <div className="flex flex-col gap-2.5">
-      {/* Selector de Nivel sobre ISO-PLANTA.mp4 (Isometría · Planta 1 · Planta 2) */}
+      {/* Selector de Nivel sobre doble MP4 adelante/reversa (Isometría · Planta 1 · Planta 2) */}
       <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/[0.05] p-1">
         {(Object.keys(IBIZA_MINIMAP_FLOORS) as IbizaMinimapFloor[]).map((floorKey) => {
           const cfg = IBIZA_MINIMAP_FLOORS[floorKey];
@@ -223,7 +292,10 @@ function IbizaAnimatedMinimap({
             <button
               key={floorKey}
               type="button"
-              onClick={() => onSelectFloor(floorKey)}
+              onClick={() => {
+                animateToFloor(floorKey);
+                onSelectFloor(floorKey);
+              }}
               className={`min-h-10 sm:min-h-8 rounded-lg px-1.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer touch-manipulation active:scale-95 whitespace-nowrap ${
                 isSelected ? 'apple-aqua-bubble-lime text-black' : 'text-white/75 hover:text-white'
               }`}
@@ -235,48 +307,45 @@ function IbizaAnimatedMinimap({
         })}
       </div>
 
-      {/* Lienzo cuadrado de ISO-PLANTA.mp4 respaldado por WebP + puntos clicables exactos */}
+      {/* Lienzo cuadrado respaldado por WebP + doble video nativo adelante/reversa */}
       <div
         className={`relative mx-auto w-full overflow-hidden rounded-2xl border border-white/15 bg-white shadow-inner ${
           compact ? 'max-w-[min(92vw,380px)] aspect-square' : 'max-w-[340px] aspect-square'
         }`}
       >
         <img
-          src={encodeURI(floorConfig.imageUrl)}
-          alt={floorConfig.label}
-          className="absolute inset-0 h-full w-full object-contain select-none pointer-events-none"
+          src={encodeURI(settledFloorConfig.imageUrl)}
+          alt={settledFloorConfig.label}
+          className="absolute inset-0 z-0 h-full w-full object-contain select-none pointer-events-none"
         />
 
         <video
-          ref={mapVideoRef}
-          src={encodeURI('/IBIZA A14/ISO-PLANTA.mp4')}
-          poster={encodeURI(floorConfig.imageUrl)}
+          ref={fwdMapVideoRef}
+          src={encodeURI('/IBIZA A14/web/iso-planta-fwd.mp4')}
+          poster={encodeURI(settledFloorConfig.imageUrl)}
           muted
           playsInline
           webkit-playsinline="true"
           disablePictureInPicture
           disableRemotePlayback
           preload="auto"
-          onLoadedMetadata={() => {
-            hasSeededRef.current = true;
-            scrubToFloor(minimapFloor, true);
-          }}
-          onLoadedData={(e) => {
-            const v = e.currentTarget;
-            if (v.readyState >= 2 && v.videoWidth > 0) setHasVideoFrame(true);
-            hasSeededRef.current = true;
-            scrubToFloor(minimapFloor, true);
-          }}
-          onCanPlay={(e) => {
-            const v = e.currentTarget;
-            if (v.readyState >= 2 && v.videoWidth > 0) setHasVideoFrame(true);
-            if (!hasSeededRef.current) {
-              hasSeededRef.current = true;
-              scrubToFloor(minimapFloor, true);
-            }
-          }}
-          className={`relative z-[1] h-full w-full object-contain select-none pointer-events-none transition-opacity duration-150 ${
-            isAnimatingFloor && hasVideoFrame ? 'opacity-100' : 'opacity-0'
+          className={`absolute inset-0 h-full w-full object-contain select-none pointer-events-none ${
+            isVideoVisible && activeSlot === 'fwd' ? 'z-[2] opacity-100' : 'z-[1] opacity-0'
+          }`}
+        />
+
+        <video
+          ref={revMapVideoRef}
+          src={encodeURI('/IBIZA A14/web/iso-planta-rev.mp4')}
+          poster={encodeURI(settledFloorConfig.imageUrl)}
+          muted
+          playsInline
+          webkit-playsinline="true"
+          disablePictureInPicture
+          disableRemotePlayback
+          preload="auto"
+          className={`absolute inset-0 h-full w-full object-contain select-none pointer-events-none ${
+            isVideoVisible && activeSlot === 'rev' ? 'z-[2] opacity-100' : 'z-[1] opacity-0'
           }`}
         />
 

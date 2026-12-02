@@ -288,18 +288,30 @@ export function ProjectVisualFloorPlans({
   const [selectedId, setSelectedId] = useState<string>(() =>
     animatedConfig ? 'nivel-1' : ''
   );
+  const [settledStageId, setSettledStageId] = useState<string>(() =>
+    animatedConfig ? 'nivel-1' : ''
+  );
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const [modalZoom, setModalZoom] = useState<number>(1);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
 
-  // Estado para animación interactiva de video (cuando existe PROJECT_ANIMATED_FLOOR_PLANS)
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  // Estado para animación interactiva con doble video nativo (adelante + reversa para iOS/Android/PC)
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const fwdVideoRef = useRef<HTMLVideoElement | null>(null);
+  const revVideoRef = useRef<HTMLVideoElement | null>(null);
   const animRafRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
+  const transitionTokenRef = useRef<number>(0);
+  const currentStageTimeRef = useRef<number>(
+    animatedConfig
+      ? (animatedConfig.stages.find((s) => s.id === 'nivel-1') || animatedConfig.stages[0]).timeSec
+      : 0
+  );
   const timeBadgeRef = useRef<HTMLSpanElement | null>(null);
   const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
   const [isAutoTouring, setIsAutoTouring] = useState<boolean>(false);
-  const [isVideoFrameReady, setIsVideoFrameReady] = useState<boolean>(false);
+  const [activeVideoSlot, setActiveVideoSlot] = useState<'fwd' | 'rev' | null>(null);
+  const [isVideoVisible, setIsVideoVisible] = useState<boolean>(false);
 
   const syncTimeBadgeDom = useCallback(
     (timeSec: number) => {
@@ -319,10 +331,15 @@ export function ProjectVisualFloorPlans({
     ? animatedConfig.stages.find((s) => s.id === selectedId) || animatedConfig.stages[1] || animatedConfig.stages[0]
     : undefined;
 
+  const settledStage: AnimatedFloorPlanStage | undefined = animatedConfig
+    ? animatedConfig.stages.find((s) => s.id === settledStageId) || activeStage
+    : undefined;
+
   const activePlan = plans.find((plan) => plan.id === selectedId) || plans[0];
   const hasImage = Boolean(activePlan?.imageUrl.trim()) && failedImage !== activePlan?.imageUrl;
 
-  const stopAnimationLoop = useCallback(() => {
+  const stopAnimationLoop = useCallback((hideVideo = true) => {
+    transitionTokenRef.current += 1;
     if (animRafRef.current !== null) {
       cancelAnimationFrame(animRafRef.current);
       animRafRef.current = null;
@@ -331,162 +348,218 @@ export function ProjectVisualFloorPlans({
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
-    if (videoRef.current) {
-      videoRef.current.loop = false;
-      videoRef.current.pause();
+    if (fwdVideoRef.current) {
+      fwdVideoRef.current.loop = false;
+      fwdVideoRef.current.pause();
+    }
+    if (revVideoRef.current) {
+      revVideoRef.current.loop = false;
+      revVideoRef.current.pause();
+    }
+    if (hideVideo) {
+      setIsVideoVisible(false);
     }
     setIsTransitioning(false);
   }, []);
 
-  // Posiciona inicialmente el video interactivo en "Primer Piso" al cargar
+  // Inicializa la etapa base y pre-carga los videos al acercarse a la sección
   useEffect(() => {
     if (!animatedConfig) return;
     const initialStage =
       animatedConfig.stages.find((s) => s.id === 'nivel-1') || animatedConfig.stages[0];
     setSelectedId(initialStage.id);
+    setSettledStageId(initialStage.id);
+    currentStageTimeRef.current = initialStage.timeSec;
     syncTimeBadgeDom(initialStage.timeSec);
-    setIsVideoFrameReady(false);
+    setIsVideoVisible(false);
 
-    const v = videoRef.current;
-    if (!v) return;
-    const snapInitial = () => {
-      if (v.readyState >= 2 && v.videoWidth > 0) {
-        setIsVideoFrameReady(true);
-      }
-      if (Math.abs(v.currentTime - initialStage.timeSec) > 0.08) {
-        try {
-          v.currentTime = initialStage.timeSec;
-        } catch {
-          // iOS puede rechazar seek antes de tener metadata completa
-        }
-      }
-      v.pause();
-    };
-    if (v.readyState >= 1) snapInitial();
-    else v.addEventListener('loadedmetadata', snapInitial, { once: true });
+    const el = sectionRef.current;
+    let observer: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry?.isIntersecting) return;
+          if (fwdVideoRef.current && fwdVideoRef.current.readyState === 0) {
+            fwdVideoRef.current.load();
+          }
+          if (revVideoRef.current && revVideoRef.current.readyState === 0) {
+            revVideoRef.current.load();
+          }
+          observer?.disconnect();
+        },
+        { rootMargin: '250px' }
+      );
+      observer.observe(el);
+    }
 
     return () => {
-      stopAnimationLoop();
+      observer?.disconnect();
+      stopAnimationLoop(true);
     };
   }, [animatedConfig, stopAnimationLoop, syncTimeBadgeDom]);
 
-  // Ejecuta una transición fluida en video hacia el timestamp de la planta seleccionada
+  // Ejecuta una transición nativa en video (adelante o reversa) sincronizada con el gesto táctil
   const animateVideoToStage = useCallback(
     (stage: AnimatedFloorPlanStage) => {
-      const vid = videoRef.current;
       setSelectedId(stage.id);
       setIsAutoTouring(false);
       trackClarityEvent(`animacion_planta_${projectId}_${stage.id}`);
 
-      if (!vid || !animatedConfig) {
+      if (!animatedConfig) {
         syncTimeBadgeDom(stage.timeSec);
         return;
       }
 
-      stopAnimationLoop();
-      if (vid.readyState === 0) {
-        vid.load();
-        syncTimeBadgeDom(stage.timeSec);
-        return;
-      }
-
-      const startTime = Number.isFinite(vid.currentTime) ? vid.currentTime : 0;
+      const fromTime = currentStageTimeRef.current;
       const targetTime = stage.timeSec;
-      const delta = targetTime - startTime;
+      const delta = targetTime - fromTime;
 
       if (Math.abs(delta) < 0.08) {
-        try {
-          vid.currentTime = targetTime;
-        } catch {}
+        stopAnimationLoop(true);
+        currentStageTimeRef.current = targetTime;
+        setSettledStageId(stage.id);
         syncTimeBadgeDom(targetTime);
         return;
       }
 
+      const isForward = delta > 0;
+      const slot: 'fwd' | 'rev' = isForward ? 'fwd' : 'rev';
+      const vid = isForward ? fwdVideoRef.current : revVideoRef.current;
+      const otherVid = isForward ? revVideoRef.current : fwdVideoRef.current;
+
+      if (!vid || (!isForward && !animatedConfig.reverseVideoUrl)) {
+        stopAnimationLoop(true);
+        currentStageTimeRef.current = targetTime;
+        setSettledStageId(stage.id);
+        syncTimeBadgeDom(targetTime);
+        return;
+      }
+
+      stopAnimationLoop(false);
+      const myToken = ++transitionTokenRef.current;
+
+      if (otherVid) {
+        otherVid.pause();
+        if (otherVid.readyState === 0) {
+          otherVid.load();
+        }
+      }
+
+      setIsVideoVisible(false);
+      setActiveVideoSlot(slot);
       setIsTransitioning(true);
+
       vid.muted = true;
       vid.defaultMuted = true;
       vid.playsInline = true;
+      vid.loop = false;
+      try {
+        vid.playbackRate = 1.25;
+      } catch {}
 
-      // Salvaguarda para iOS Bajo Consumo o Android si el decodificador demora o bloquea el seek
-      const maxWaitMs = Math.round(Math.abs(delta) * 1000 + 1200);
-      safetyTimerRef.current = window.setTimeout(() => {
-        if (videoRef.current) {
-          try {
-            videoRef.current.currentTime = targetTime;
-          } catch {}
+      const getBounds = () => {
+        const actualDur =
+          vid.duration && Number.isFinite(vid.duration) && vid.duration > 1
+            ? vid.duration
+            : animatedConfig.durationSec;
+        if (isForward) {
+          return { actualDur, start: fromTime, end: targetTime };
         }
-        syncTimeBadgeDom(targetTime);
-        stopAnimationLoop();
-      }, maxWaitMs);
-
-      const startManualSeek = (direction: 1 | -1) => {
-        vid.pause();
-        let lastTs = performance.now();
-        let virtualTime = Number.isFinite(vid.currentTime) ? vid.currentTime : startTime;
-
-        const tickManual = (now: number) => {
-          const elapsedSec = Math.min(0.05, (now - lastTs) / 1000);
-          lastTs = now;
-          virtualTime =
-            direction > 0
-              ? Math.min(targetTime, virtualTime + elapsedSec * 1.4)
-              : Math.max(targetTime, virtualTime - elapsedSec * 1.4);
-
-          const reached =
-            direction > 0 ? virtualTime >= targetTime - 0.01 : virtualTime <= targetTime + 0.01;
-
-          if (!vid.seeking || reached) {
-            try {
-              vid.currentTime = reached ? targetTime : virtualTime;
-            } catch {}
-            syncTimeBadgeDom(reached ? targetTime : virtualTime);
-          }
-
-          if (reached) {
-            try {
-              vid.currentTime = targetTime;
-            } catch {}
-            syncTimeBadgeDom(targetTime);
-            stopAnimationLoop();
-            return;
-          }
-          animRafRef.current = requestAnimationFrame(tickManual);
+        return {
+          actualDur,
+          start: Math.max(0, actualDur - fromTime),
+          end: Math.min(actualDur, actualDur - targetTime),
         };
-        animRafRef.current = requestAnimationFrame(tickManual);
       };
 
-      if (delta > 0) {
-        vid.playbackRate = 1.25;
-        const playPromise = vid.play();
-        if (playPromise && typeof playPromise.then === 'function') {
-          playPromise
-            .then(() => {
-              const tickForward = () => {
-                const cur = vid.currentTime;
-                syncTimeBadgeDom(cur);
-                if (cur >= targetTime - 0.03 || vid.ended) {
-                  vid.pause();
-                  try {
-                    vid.currentTime = targetTime;
-                  } catch {}
-                  syncTimeBadgeDom(targetTime);
-                  stopAnimationLoop();
-                  return;
-                }
-                if (vid.paused) {
-                  startManualSeek(1);
-                  return;
-                }
-                animRafRef.current = requestAnimationFrame(tickForward);
-              };
-              animRafRef.current = requestAnimationFrame(tickForward);
-            })
-            .catch(() => startManualSeek(1));
-        } else {
-          startManualSeek(1);
-        }
+      let hasSeeked = false;
+      const applyStartSeek = () => {
+        if (hasSeeked || vid.readyState < 1 || transitionTokenRef.current !== myToken) return;
+        hasSeeked = true;
+        const { start } = getBounds();
+        try {
+          vid.currentTime = start;
+        } catch {}
+      };
+
+      if (vid.readyState >= 1) {
+        applyStartSeek();
       } else {
-        startManualSeek(-1);
+        const onMeta = () => {
+          if (transitionTokenRef.current === myToken) {
+            applyStartSeek();
+          }
+        };
+        vid.addEventListener('loadedmetadata', onMeta, { once: true });
+      }
+
+      // Salvaguarda por si la red o el decodificador del dispositivo demora demasiado
+      const maxWaitMs = Math.round(Math.abs(delta) * 1400 + 5000);
+      safetyTimerRef.current = window.setTimeout(() => {
+        if (transitionTokenRef.current !== myToken) return;
+        currentStageTimeRef.current = targetTime;
+        syncTimeBadgeDom(targetTime);
+        setSettledStageId(stage.id);
+        stopAnimationLoop(true);
+      }, maxWaitMs);
+
+      const finishTransition = () => {
+        if (transitionTokenRef.current !== myToken) return;
+        const { end } = getBounds();
+        vid.pause();
+        try {
+          vid.currentTime = end;
+        } catch {}
+        currentStageTimeRef.current = targetTime;
+        syncTimeBadgeDom(targetTime);
+        setSettledStageId(stage.id);
+        stopAnimationLoop(true);
+      };
+
+      // Llamada síncrona dentro del evento de toque (obligatorio en iPhone iOS Safari)
+      const playPromise = vid.play();
+      const startTracking = () => {
+        if (transitionTokenRef.current !== myToken) return;
+        if (!hasSeeked && vid.readyState >= 1) applyStartSeek();
+
+        const tickPlay = () => {
+          if (transitionTokenRef.current !== myToken) return;
+          if (!hasSeeked && vid.readyState >= 1) applyStartSeek();
+
+          const { start, end, actualDur } = getBounds();
+          const readyFrame =
+            hasSeeked && !vid.seeking && vid.readyState >= 2 && vid.currentTime >= start - 0.25;
+
+          if (readyFrame) {
+            setIsVideoVisible(true);
+            const logicalTime = isForward
+              ? vid.currentTime
+              : Math.max(0, actualDur - vid.currentTime);
+            currentStageTimeRef.current = logicalTime;
+            syncTimeBadgeDom(logicalTime);
+          }
+
+          if (hasSeeked && (vid.currentTime >= end - 0.04 || vid.ended)) {
+            finishTransition();
+            return;
+          }
+          animRafRef.current = requestAnimationFrame(tickPlay);
+        };
+        animRafRef.current = requestAnimationFrame(tickPlay);
+      };
+
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(startTracking)
+          .catch(() => {
+            if (transitionTokenRef.current !== myToken) return;
+            currentStageTimeRef.current = targetTime;
+            syncTimeBadgeDom(targetTime);
+            setSettledStageId(stage.id);
+            stopAnimationLoop(true);
+          });
+      } else {
+        startTracking();
       }
     },
     [animatedConfig, projectId, stopAnimationLoop, syncTimeBadgeDom]
@@ -494,45 +567,107 @@ export function ProjectVisualFloorPlans({
 
   // Recorrido continuo automático por toda la secuencia arquitectónica
   const toggleAutoTour = useCallback(() => {
-    const vid = videoRef.current;
-    if (!vid || !animatedConfig) return;
+    const fwd = fwdVideoRef.current;
+    if (!fwd || !animatedConfig) return;
 
     if (isAutoTouring) {
-      stopAnimationLoop();
-      setIsAutoTouring(false);
-      return;
-    }
-
-    stopAnimationLoop();
-    setIsAutoTouring(true);
-    setIsTransitioning(true);
-    vid.muted = true;
-    vid.defaultMuted = true;
-    vid.playsInline = true;
-    vid.playbackRate = 1.0;
-    vid.loop = true;
-    if (vid.readyState === 0) vid.load();
-    void vid.play().catch(() => {
-      stopAnimationLoop();
-      setIsAutoTouring(false);
-    });
-
-    const trackLoop = () => {
-      const cur = vid.currentTime;
-      syncTimeBadgeDom(cur);
       let nearest = animatedConfig.stages[0];
       let bestDist = Infinity;
       for (const s of animatedConfig.stages) {
-        const dist = Math.abs(s.timeSec - cur);
+        const dist = Math.abs(s.timeSec - currentStageTimeRef.current);
         if (dist < bestDist) {
           bestDist = dist;
           nearest = s;
         }
       }
-      setSelectedId((prev) => (prev === nearest.id ? prev : nearest.id));
+      setSettledStageId(nearest.id);
+      stopAnimationLoop(false);
+      setIsAutoTouring(false);
+      return;
+    }
+
+    stopAnimationLoop(false);
+    const myToken = ++transitionTokenRef.current;
+
+    if (revVideoRef.current) {
+      revVideoRef.current.pause();
+      if (revVideoRef.current.readyState === 0) revVideoRef.current.load();
+    }
+
+    setIsAutoTouring(true);
+    setIsTransitioning(true);
+    setActiveVideoSlot('fwd');
+    setIsVideoVisible(false);
+
+    fwd.muted = true;
+    fwd.defaultMuted = true;
+    fwd.playsInline = true;
+    fwd.loop = true;
+    try {
+      fwd.playbackRate = 1.0;
+    } catch {}
+
+    const startAt = currentStageTimeRef.current;
+    let hasSeeked = false;
+    const applyStartSeek = () => {
+      if (hasSeeked || fwd.readyState < 1 || transitionTokenRef.current !== myToken) return;
+      hasSeeked = true;
+      try {
+        fwd.currentTime = startAt;
+      } catch {}
+    };
+
+    if (fwd.readyState >= 1) {
+      applyStartSeek();
+    } else {
+      fwd.addEventListener(
+        'loadedmetadata',
+        () => {
+          if (transitionTokenRef.current === myToken) applyStartSeek();
+        },
+        { once: true }
+      );
+    }
+
+    const playPromise = fwd.play();
+    const startLoop = () => {
+      if (transitionTokenRef.current !== myToken) return;
+      if (!hasSeeked && fwd.readyState >= 1) applyStartSeek();
+
+      const trackLoop = () => {
+        if (transitionTokenRef.current !== myToken) return;
+        if (!hasSeeked && fwd.readyState >= 1) applyStartSeek();
+
+        if (hasSeeked && !fwd.seeking && fwd.readyState >= 2) {
+          setIsVideoVisible(true);
+          const cur = fwd.currentTime;
+          currentStageTimeRef.current = cur;
+          syncTimeBadgeDom(cur);
+          let nearest = animatedConfig.stages[0];
+          let bestDist = Infinity;
+          for (const s of animatedConfig.stages) {
+            const dist = Math.abs(s.timeSec - cur);
+            if (dist < bestDist) {
+              bestDist = dist;
+              nearest = s;
+            }
+          }
+          setSelectedId((prev) => (prev === nearest.id ? prev : nearest.id));
+        }
+        animRafRef.current = requestAnimationFrame(trackLoop);
+      };
       animRafRef.current = requestAnimationFrame(trackLoop);
     };
-    animRafRef.current = requestAnimationFrame(trackLoop);
+
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(startLoop).catch(() => {
+        if (transitionTokenRef.current !== myToken) return;
+        setIsAutoTouring(false);
+        stopAnimationLoop(true);
+      });
+    } else {
+      startLoop();
+    }
   }, [animatedConfig, isAutoTouring, stopAnimationLoop, syncTimeBadgeDom]);
 
   const openModal = () => {
@@ -547,22 +682,27 @@ export function ProjectVisualFloorPlans({
   }, []);
 
   // ============================================================================
-  // MODO 1: PLANTAS ANIMADAS INTERACTIVAS (IBIZA A14 con ISO-PLANTA.mp4 + respaldo WebP)
+  // MODO 1: PLANTAS ANIMADAS INTERACTIVAS (IBIZA A14 con doble MP4 adelante/reversa + respaldo WebP)
   // ============================================================================
   if (animatedConfig && activeStage) {
-    const showVideoLayer = isVideoFrameReady && (isTransitioning || isAutoTouring);
-    const desktopStageImg =
-      activeStage.frameImageUrl || activeStage.stillImageUrl || animatedConfig.posterUrl;
-    const mobileStageImg = activeStage.mobileImageUrl || desktopStageImg;
-    const hasMobileCrop = Boolean(activeStage.mobileImageUrl);
+    const baseStage = settledStage || activeStage;
+    const stageImg =
+      baseStage.frameImageUrl || baseStage.stillImageUrl || animatedConfig.posterUrl;
     const modalImageUrl =
       activeStage.mobileImageUrl ||
       activeStage.frameImageUrl ||
       activeStage.stillImageUrl ||
       animatedConfig.posterUrl;
 
+    const handleStageTap = () => {
+      const idx = animatedConfig.stages.findIndex((s) => s.id === activeStage.id);
+      const next = animatedConfig.stages[(idx + 1) % animatedConfig.stages.length];
+      animateVideoToStage(next);
+    };
+
     return (
       <section
+        ref={sectionRef}
         id="planos-2d"
         aria-labelledby="planos-2d-title"
         className="relative mx-auto w-full max-w-7xl scroll-mt-28 sm:scroll-mt-40 px-3 py-10 sm:px-8 sm:py-20"
@@ -649,12 +789,12 @@ export function ProjectVisualFloorPlans({
             </div>
           </div>
 
-          {/* Escenario Visual Blanco Estudio respaldado por WebP instantáneo para iPhone y Android */}
+          {/* Escenario Visual Blanco Estudio unificado (PC, iPhone y Android idénticos en 1:1) */}
           <div
             id="plano-2d-preview"
             className="relative bg-white flex flex-col items-center justify-center p-2.5 sm:p-6 overflow-hidden"
           >
-            {/* En móvil va en flujo superior sin tapar la piscina o planta; en desktop flota en esquina */}
+            {/* En móvil va en flujo superior sin tapar la planta; en desktop flota en esquina */}
             <div className="mb-2 sm:mb-0 self-start sm:self-auto sm:absolute sm:top-5 sm:left-5 z-10 max-w-full">
               <div className="apple-aqua-bubble-studio inline-flex items-center gap-2 rounded-full px-3 py-1.5 sm:px-3.5 text-[10px] font-mono font-bold uppercase tracking-[0.12em] sm:tracking-[0.14em] text-white shadow-xl max-w-full">
                 <span
@@ -669,40 +809,18 @@ export function ProjectVisualFloorPlans({
               </div>
             </div>
 
-            <div
-              className={`relative flex items-center justify-center w-full ${
-                !showVideoLayer && hasMobileCrop
-                  ? 'max-w-[440px] sm:max-w-[780px] sm:aspect-square'
-                  : 'max-w-[780px] aspect-square'
-              }`}
-            >
-              {/* Imagen WebP nítida en móvil (recorte optimizado para Planta 1 y Planta 2) */}
+            <div className="relative w-full max-w-[780px] aspect-square flex items-center justify-center">
+              {/* Imagen WebP 1:1 sincronizada cuadro a cuadro con los MP4 */}
               <img
-                src={encodeURI(mobileStageImg)}
-                alt={`${activeStage.title} · ${projectName}`}
-                onClick={openModal}
-                className={`sm:hidden w-full max-h-[68dvh] h-auto object-contain cursor-pointer select-none transition-opacity duration-150 ${
-                  showVideoLayer ? 'opacity-0' : 'opacity-100'
-                }`}
+                src={encodeURI(stageImg)}
+                alt={`${baseStage.title} · ${projectName}`}
+                onClick={handleStageTap}
+                className="relative z-0 w-full h-full object-contain cursor-pointer select-none"
               />
 
-              {/* Imagen WebP 1:1 en desktop sincronizada cuadro a cuadro con ISO-PLANTA.mp4 */}
-              <img
-                src={encodeURI(desktopStageImg)}
-                alt={`${activeStage.title} · ${projectName}`}
-                onClick={() => {
-                  const idx = animatedConfig.stages.findIndex((s) => s.id === activeStage.id);
-                  const next = animatedConfig.stages[(idx + 1) % animatedConfig.stages.length];
-                  animateVideoToStage(next);
-                }}
-                className={`hidden sm:block w-full h-full object-contain cursor-pointer select-none transition-opacity duration-150 ${
-                  showVideoLayer ? 'opacity-0' : 'opacity-100'
-                }`}
-              />
-
-              {/* Capa de video animada visible solo cuando tiene frame decodificado y está animando */}
+              {/* Video Adelante (MP4 H.264 Main + faststart) */}
               <video
-                ref={videoRef}
+                ref={fwdVideoRef}
                 src={encodeURI(animatedConfig.videoUrl)}
                 poster={encodeURI(animatedConfig.posterUrl)}
                 muted
@@ -711,35 +829,38 @@ export function ProjectVisualFloorPlans({
                 disablePictureInPicture
                 disableRemotePlayback
                 preload="auto"
-                onLoadedData={(e) => {
-                  const v = e.currentTarget;
-                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
-                }}
-                onCanPlay={(e) => {
-                  const v = e.currentTarget;
-                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
-                }}
-                onPlaying={(e) => {
-                  const v = e.currentTarget;
-                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
-                }}
-                onSeeked={(e) => {
-                  const v = e.currentTarget;
-                  if (v.readyState >= 2 && v.videoWidth > 0) setIsVideoFrameReady(true);
-                }}
-                onClick={() => {
-                  const idx = animatedConfig.stages.findIndex((s) => s.id === activeStage.id);
-                  const next = animatedConfig.stages[(idx + 1) % animatedConfig.stages.length];
-                  animateVideoToStage(next);
-                }}
-                className={`absolute inset-0 w-full h-full object-contain select-none transition-opacity duration-150 ${
-                  showVideoLayer ? 'opacity-100 cursor-pointer' : 'opacity-0 pointer-events-none'
+                onClick={handleStageTap}
+                className={`absolute inset-0 w-full h-full object-contain select-none ${
+                  isVideoVisible && activeVideoSlot === 'fwd'
+                    ? 'z-[2] opacity-100 cursor-pointer'
+                    : 'z-[1] opacity-0 pointer-events-none'
                 }`}
               />
+
+              {/* Video Reversa (MP4 nativo hacia adelante para iPhone Safari sin seek hacia atrás) */}
+              {animatedConfig.reverseVideoUrl && (
+                <video
+                  ref={revVideoRef}
+                  src={encodeURI(animatedConfig.reverseVideoUrl)}
+                  poster={encodeURI(animatedConfig.posterUrl)}
+                  muted
+                  playsInline
+                  webkit-playsinline="true"
+                  disablePictureInPicture
+                  disableRemotePlayback
+                  preload="auto"
+                  onClick={handleStageTap}
+                  className={`absolute inset-0 w-full h-full object-contain select-none ${
+                    isVideoVisible && activeVideoSlot === 'rev'
+                      ? 'z-[2] opacity-100 cursor-pointer'
+                      : 'z-[1] opacity-0 pointer-events-none'
+                  }`}
+                />
+              )}
             </div>
 
             <p className="sm:hidden mt-1.5 text-[10px] font-mono text-black/55 text-center">
-              Toca &ldquo;Ampliar y hacer zoom&rdquo; para ver detalles
+              Toca la planta para animar al siguiente nivel · o amplía con zoom
             </p>
 
             {/* Botón ampliar con fondo oscuro sólido + acabado Aqua Bubble legible sobre blanco */}
@@ -799,7 +920,7 @@ export function ProjectVisualFloorPlans({
             }
           }}
           imageUrl={modalImageUrl}
-          fallbackImageUrl={desktopStageImg}
+          fallbackImageUrl={stageImg}
           imageAlt={`Planta ampliada de ${activeStage.title.toLowerCase()} · ${projectName}`}
           zoom={modalZoom}
           onChangeZoom={setModalZoom}
