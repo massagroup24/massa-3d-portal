@@ -24,6 +24,7 @@ import { getProjectIdentity, resolveActiveProject3DModel, ProjectIdentity, HACIE
 import { F22_LEVELS } from '../../data/haciendaF22Specs';
 import { ProjectFichaTecnica } from './ProjectFichaTecnica';
 import { ProjectVisualFloorPlans } from './ProjectVisualFloorPlans';
+import { IbizaVideoTourSection } from './IbizaVideoTourSection';
 import { ProjectBrandSignature, ProjectPresentationHero } from './ProjectPresentationHero';
 import { ProjectShareButton } from './ProjectShareButton';
 import { TourContainer } from '../TourContainer';
@@ -112,6 +113,7 @@ function ProjectDedicatedContent({ remoteProject, isLoading = false }: { remoteP
   }, [id, remoteProject]);
 
   const isHaciendaF22 = canonicalProject.id === 'project_hacienda_f22';
+  const isIbizaA14 = canonicalProject.id === 'project_ibiza_a14';
   const activeModel3D = useMemo(
     () =>
       resolveActiveProject3DModel(canonicalProject.id, {
@@ -134,6 +136,7 @@ function ProjectDedicatedContent({ remoteProject, isLoading = false }: { remoteP
     'modelo-3d',
     'muro-parallax-renders',
     'planos-2d',
+    'recorrido-360',
     'ficha-tecnica',
     'distribucion-seccion',
     'sello-constructora-amho',
@@ -500,12 +503,16 @@ function ProjectDedicatedContent({ remoteProject, isLoading = false }: { remoteP
             >
               Ficha Técnica
             </button>
-            {canonicalProject.hasTour360 && (
+            {(canonicalProject.hasTour360 || isIbizaA14) && (
               <button
                 type="button"
                 onClick={() => {
                   trackClarityEvent(`abrir_tour_360_${canonicalProject.slug}`);
-                  setIs360Active(true);
+                  if (isIbizaA14) {
+                    document.getElementById('recorrido-360')?.scrollIntoView({ behavior: 'smooth' });
+                  } else {
+                    setIs360Active(true);
+                  }
                 }}
                 style={{
                   backgroundColor: `${primaryColor}20`,
@@ -733,6 +740,15 @@ function ProjectDedicatedContent({ remoteProject, isLoading = false }: { remoteP
           levels={projectLevels}
           accentColor={primaryColor}
         />
+
+        {isIbizaA14 && (
+          <IbizaVideoTourSection
+            projectName={canonicalProject.nombre}
+            accentColor={primaryColor}
+            externalFullscreen={is360Active}
+            onExternalFullscreenChange={setIs360Active}
+          />
+        )}
 
         <section id="ficha-tecnica" className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-8 py-12 sm:py-20 scroll-mt-24">
           <ProjectFichaTecnica
@@ -1425,7 +1441,7 @@ function ProjectDedicatedContent({ remoteProject, isLoading = false }: { remoteP
           TOUR 360° INMERSIVO EN MODAL (PORTAL)
           Conectado con el branding de AMHO Construcciones para Hacienda Club F22
           ========================================================================= */}
-      {is360Active && canonicalProject.hasTour360 && rawProjectData && createPortal(
+      {is360Active && !isIbizaA14 && canonicalProject.hasTour360 && rawProjectData && createPortal(
         <div role="dialog" aria-modal="true" aria-label="Recorrido 360° inmersivo" className="tour-viewport fixed inset-0 z-[100] bg-black overflow-hidden overscroll-none">
           <TourContainer
             currentRoom={

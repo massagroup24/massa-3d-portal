@@ -6,6 +6,7 @@ import { ArrowLeft, Rotate3d } from 'lucide-react';
 import { EmptyState } from './ui/EmptyState';
 import { ArchitecturalCadBackground } from './ui/ArchitecturalCadBackground';
 import { useImmersiveViewport } from '../hooks/useImmersiveViewport';
+import { IbizaVideoTourSection } from './project/IbizaVideoTourSection';
 
 interface TourContainerProps {
   currentRoom?: Room;
@@ -205,8 +206,23 @@ export function TourContainer({
   // Habitación segura (si no hay ninguna pasada o seleccionada, usar la primera disponible)
   const safeRoom = currentRoom || Object.values(rooms)[0];
 
-  // Si no hay ninguna habitación o no tiene imagen 360 configurada, mostrar Empty State de ultralujo
+  // Si no hay ninguna habitación o no tiene imagen 360 configurada:
+  // Para Ibiza A14, lanzar su Recorrido 360° Vivo basado en video + minimapa isométrico animado
   if (!safeRoom || !safeRoom.imageUrl) {
+    if (projectName?.toUpperCase().includes('IBIZA')) {
+      return (
+        <IbizaVideoTourSection
+          projectName={projectName}
+          accentColor={brandColor || '#9CD01A'}
+          externalFullscreen={true}
+          onExternalFullscreenChange={(open) => {
+            if (!open) onBackToHome?.();
+          }}
+          onlyModal={true}
+        />
+      );
+    }
+
     return (
       <div className="tour-viewport relative overflow-hidden bg-[#08080A] flex flex-col items-center justify-center p-4 sm:p-6 text-white">
         <ArchitecturalCadBackground />

@@ -24,7 +24,7 @@
     ],
     "imagen_principal": "/IBIZA A14/01-F004.jpg",
     "video": "/IBIZA A14/A14-P1-1.mp4",
-    "hasTour360": false,
+    "hasTour360": true,
     "galeria": [
       { "url": "/IBIZA A14/01-F004.jpg", "tipo": "render", "alt": "Fachada principal con aleros" },
       { "url": "/IBIZA A14/02-F005.jpg", "tipo": "render", "alt": "Fachada perspectiva de acceso" },

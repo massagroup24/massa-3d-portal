@@ -144,52 +144,75 @@ export function ProjectVisualFloorPlans({
       }
 
       setIsTransitioning(true);
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.playsInline = true;
 
-      if (delta > 0) {
-        // Reproducción fluida hacia adelante hasta alcanzar el frame exacto de la planta
-        vid.playbackRate = 1.25;
-        void vid.play().catch(() => {});
-
-        const tickForward = () => {
-          const cur = vid.currentTime;
-          syncTimeBadgeDom(cur);
-          if (cur >= targetTime - 0.03 || vid.ended) {
-            vid.pause();
-            vid.currentTime = targetTime;
-            syncTimeBadgeDom(targetTime);
-            setIsTransitioning(false);
-            animRafRef.current = null;
-            return;
-          }
-          animRafRef.current = requestAnimationFrame(tickForward);
-        };
-        animRafRef.current = requestAnimationFrame(tickForward);
-      } else {
-        // Transición fluida en reversa esperando a que termine cada seek (!vid.seeking) para no saturar el decodificador
+      const startManualSeek = (direction: 1 | -1) => {
         vid.pause();
         let lastTs = performance.now();
-        let virtualTime = startTime;
+        let virtualTime = vid.currentTime;
 
-        const tickBackward = (now: number) => {
+        const tickManual = (now: number) => {
           const elapsedSec = Math.min(0.05, (now - lastTs) / 1000);
           lastTs = now;
-          virtualTime = Math.max(targetTime, virtualTime - elapsedSec * 1.4);
+          virtualTime =
+            direction > 0
+              ? Math.min(targetTime, virtualTime + elapsedSec * 1.4)
+              : Math.max(targetTime, virtualTime - elapsedSec * 1.4);
 
-          if (!vid.seeking || virtualTime <= targetTime + 0.01) {
-            vid.currentTime = virtualTime;
-            syncTimeBadgeDom(virtualTime);
+          const reached =
+            direction > 0 ? virtualTime >= targetTime - 0.01 : virtualTime <= targetTime + 0.01;
+
+          if (!vid.seeking || reached) {
+            vid.currentTime = reached ? targetTime : virtualTime;
+            syncTimeBadgeDom(reached ? targetTime : virtualTime);
           }
 
-          if (virtualTime <= targetTime + 0.01) {
+          if (reached) {
             vid.currentTime = targetTime;
             syncTimeBadgeDom(targetTime);
             setIsTransitioning(false);
             animRafRef.current = null;
             return;
           }
-          animRafRef.current = requestAnimationFrame(tickBackward);
+          animRafRef.current = requestAnimationFrame(tickManual);
         };
-        animRafRef.current = requestAnimationFrame(tickBackward);
+        animRafRef.current = requestAnimationFrame(tickManual);
+      };
+
+      if (delta > 0) {
+        // Reproducción fluida hacia adelante con fallback para iOS en Modo Bajo Consumo
+        vid.playbackRate = 1.25;
+        const playPromise = vid.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => {
+              const tickForward = () => {
+                const cur = vid.currentTime;
+                syncTimeBadgeDom(cur);
+                if (cur >= targetTime - 0.03 || vid.ended) {
+                  vid.pause();
+                  vid.currentTime = targetTime;
+                  syncTimeBadgeDom(targetTime);
+                  setIsTransitioning(false);
+                  animRafRef.current = null;
+                  return;
+                }
+                if (vid.paused) {
+                  startManualSeek(1);
+                  return;
+                }
+                animRafRef.current = requestAnimationFrame(tickForward);
+              };
+              animRafRef.current = requestAnimationFrame(tickForward);
+            })
+            .catch(() => startManualSeek(1));
+        } else {
+          startManualSeek(1);
+        }
+      } else {
+        startManualSeek(-1);
       }
     },
     [animatedConfig, projectId, stopAnimationLoop, syncTimeBadgeDom]
@@ -367,6 +390,9 @@ export function ProjectVisualFloorPlans({
                 poster={encodeURI(animatedConfig.posterUrl)}
                 muted
                 playsInline
+                webkit-playsinline="true"
+                disablePictureInPicture
+                disableRemotePlayback
                 preload="auto"
                 onClick={() => {
                   const idx = animatedConfig.stages.findIndex((s) => s.id === activeStage.id);
@@ -481,6 +507,9 @@ export function ProjectVisualFloorPlans({
                   poster={encodeURI(animatedConfig.posterUrl)}
                   muted
                   playsInline
+                  webkit-playsinline="true"
+                  disablePictureInPicture
+                  disableRemotePlayback
                   preload="auto"
                   className="w-full h-full object-contain rounded-xl select-none"
                 />
