@@ -1,5 +1,6 @@
 import { applyF22VerifiedSpecs, F22_AREA_BUILT, F22_LOT_AREA, F22_SUMMARY, F22_HIGHLIGHTS, HACIENDA_F22_TECHNICAL, type ProjectTechnicalSpecs } from './haciendaF22Specs';
 import { A14_AREA_BUILT, A14_LOT_AREA, IBIZA_A14_TECHNICAL } from './ibizaA14Specs';
+import { HACIENDA_B3_FLOOR_PLANS, HACIENDA_B3_PROJECT } from './haciendaB3Tour';
 
 export interface Hotspot {
   id: string;
@@ -68,9 +69,12 @@ export interface Project {
   tourEmbedUrl?: string;
   model3dUrl?: string;
   floorPlans?: Record<string, string>; // Planos organizados por nivel/piso (ej: 'Piso 1', 'Piso 2', 'Piso 3')
+  unbranded?: boolean; // Oculta membretes/logos de empresa y usa estética neutra propia
+  shareSlug?: string; // Slug limpio para el enlace directo de compartir (ej. 'hacienda-b3')
 }
 
 export const projectsData: Record<string, Project> = {
+  'project_hacienda_b3': HACIENDA_B3_PROJECT,
   'project_1782912175010': {
     id: 'project_1782912175010',
     name: 'SEDE MARQUIMODA',
@@ -1049,6 +1053,7 @@ export const CANONICAL_PROJECT_ORDER = [
   'project_hacienda_f22',
   'project_ibiza_a14',
   'project_1782912175010',
+  'project_hacienda_b3',
 ];
 
 /**
@@ -1056,9 +1061,13 @@ export const CANONICAL_PROJECT_ORDER = [
  */
 export function resolveCanonicalProjectId(id?: string): string {
   if (!id) return 'project_hacienda_f22';
-  if (id === 'hacienda-f22' || id === 'project_hacienda_f22') return 'project_hacienda_f22';
-  if (id === 'ibiza-a14' || id === 'project_ibiza_a14') return 'project_ibiza_a14';
-  if (id === 'marquimoda' || id === 'project_1782912175010') return 'project_1782912175010';
+  const clean = id.trim().toLowerCase();
+  if (clean === 'hacienda-b3' || clean === 'hacienda_b3' || clean === 'b3' || clean === 'project_hacienda_b3') {
+    return 'project_hacienda_b3';
+  }
+  if (clean === 'hacienda-f22' || clean === 'project_hacienda_f22') return 'project_hacienda_f22';
+  if (clean === 'ibiza-a14' || clean === 'project_ibiza_a14') return 'project_ibiza_a14';
+  if (clean === 'marquimoda' || clean === 'project_1782912175010') return 'project_1782912175010';
   return id;
 }
 
@@ -1103,6 +1112,11 @@ export function normalizeProject(raw: any): Project {
     if (!floorPlans['Piso 1']) floorPlans['Piso 1'] = '/HACIENDA F22/360/PLANOS/P1-1.png';
     if (!floorPlans['Piso 2']) floorPlans['Piso 2'] = '/HACIENDA F22/360/PLANOS/P1-2.png';
     if (!floorPlans['Piso 3']) floorPlans['Piso 3'] = '/HACIENDA F22/360/PLANOS/P1-3.png';
+  }
+  if (id === 'project_hacienda_b3' || id === 'hacienda-b3') {
+    if (!floorPlans['Piso 1']) floorPlans['Piso 1'] = HACIENDA_B3_FLOOR_PLANS['Piso 1'];
+    if (!floorPlans['Piso 2']) floorPlans['Piso 2'] = HACIENDA_B3_FLOOR_PLANS['Piso 2'];
+    if (!floorPlans['Piso 3']) floorPlans['Piso 3'] = HACIENDA_B3_FLOOR_PLANS['Piso 3'];
   }
 
   // Normalizar habitaciones
@@ -1236,6 +1250,8 @@ export function normalizeProject(raw: any): Project {
     renders,
     floorPlans,
     tourType: raw.tourType || '360_spheres',
-    tourEmbedUrl: raw.tourEmbedUrl ? String(raw.tourEmbedUrl) : undefined
+    tourEmbedUrl: raw.tourEmbedUrl ? String(raw.tourEmbedUrl) : undefined,
+    unbranded: raw.unbranded === true || id === 'project_hacienda_b3',
+    shareSlug: raw.shareSlug ? String(raw.shareSlug) : (id === 'project_hacienda_b3' ? 'hacienda-b3' : undefined),
   });
 }

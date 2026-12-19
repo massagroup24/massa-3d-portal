@@ -13,6 +13,7 @@ import {
   MapPin
 } from 'lucide-react';
 import { Project, projectsData } from '../data/tourData';
+import { IBIZA_VIDEO_TOUR_NODES } from '../config/ibizaVideoTour';
 import { getProjectIdentity } from '../config/projectIdentityConfig';
 
 interface ProjectsManagementPortalProps {
@@ -25,8 +26,8 @@ interface ProjectsManagementPortalProps {
   currentUserName?: string;
 }
 
-// IDs de los proyectos actualmente creados en el portafolio comercial
-const ACTIVE_CURRENT_PROJECT_IDS = ['project_hacienda_f22', 'project_ibiza_a14'];
+// IDs de los proyectos actualmente creados en el portafolio comercial y recorridos independientes
+const ACTIVE_CURRENT_PROJECT_IDS = ['project_hacienda_f22', 'project_ibiza_a14', 'project_hacienda_b3'];
 
 // IDs de los recorridos 360° guardados históricos (Marquimoda)
 const SAVED_360_TOUR_IDS = ['project_1782912175010'];
@@ -53,18 +54,40 @@ export function ProjectsManagementPortal({
     ...SAVED_360_TOUR_IDS
       .map((id) => projects[id] || projectsData[id])
       .filter((p): p is Project => Boolean(p)),
-    ...activeCurrentProjects.filter((p) => Object.values(p.rooms || {}).some((r) => Boolean(r.imageUrl))),
+    ...activeCurrentProjects.filter(
+      (p) =>
+        p.id === 'project_ibiza_a14' ||
+        Object.values(p.rooms || {}).some((r) => Boolean(r.imageUrl))
+    ),
   ];
 
   const totalSavedScenes = savedToursList.reduce(
-    (acc, p) => acc + Object.keys(p.rooms || {}).length,
+    (acc, p) =>
+      acc +
+      (p.id === 'project_ibiza_a14'
+        ? IBIZA_VIDEO_TOUR_NODES.length
+        : Object.keys(p.rooms || {}).length),
     0
   );
 
-  const handleCopyLink = (e: React.MouseEvent, projectId: string) => {
+  const handleCopyLink = async (e: React.MouseEvent, projectId: string) => {
     e.stopPropagation();
-    const url = `${window.location.origin}/tour/${projectId}`;
-    navigator.clipboard.writeText(url);
+    const targetProj = projects[projectId] || projectsData[projectId];
+    const slug = targetProj?.shareSlug || projectId;
+    const url = `${window.location.origin}/tour/${slug}`;
+    const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    if (isTouch && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${targetProj?.name || 'Recorrido'} · 360°`,
+          url,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    void navigator.clipboard.writeText(url);
     setCopiedId(projectId);
     setTimeout(() => setCopiedId(null), 2500);
   };
@@ -87,20 +110,28 @@ export function ProjectsManagementPortal({
     const identity = getProjectIdentity(project.id);
     const isHacienda = project.id === 'project_hacienda_f22';
     const isIbiza = project.id === 'project_ibiza_a14' || project.name?.includes('A14');
+    const isUnbranded = Boolean(project.unbranded || project.id === 'project_hacienda_b3');
     const brand = identity.clientBrand;
     // Solo Hacienda Club F22 tiene marca de cliente externo (AMHO Construcciones con acentos champagne gold)
-    // Ibiza A14 y los demás proyectos de autor conservan la identidad insigne verde de MASSA (#9CD01A)
+    // Hacienda B3 usa estética neutra sin membrete; Ibiza A14 y demás conservan el verde MASSA (#9CD01A)
     const isCustomBrand = Boolean(brand && isHacienda);
-    const primaryColor = isHacienda ? '#DFC47B' : '#9CD01A';
+    const primaryColor = isHacienda ? '#DFC47B' : isUnbranded ? '#E4E4E7' : '#9CD01A';
     const metallicGradient = isHacienda
       ? (brand?.metallicGradient || 'linear-gradient(135deg, #B89752 0%, #DFC47B 32%, #F7E8A8 50%, #D1B16B 74%, #9E7D3B 100%)')
+      : isUnbranded
+      ? 'linear-gradient(135deg, #D4D4D8 0%, #F4F4F5 50%, #E4E4E7 100%)'
       : 'linear-gradient(135deg, #729B0E 0%, #9CD01A 35%, #D4FF5E 52%, #8CBF14 76%, #5B7E08 100%)';
 
     const rooms = Object.values(project.rooms || {});
     const activeSpheres = rooms.filter((r) => Boolean(r.imageUrl && r.imageUrl.trim()));
-    const isUnderConstruction = isIbiza || activeSpheres.length === 0;
-    const roomCount = rooms.length;
-    const totalHotspots = rooms.reduce((acc, r) => acc + (r.hotspots?.length || 0), 0);
+    const isUnderConstruction = !isIbiza && activeSpheres.length === 0;
+    const roomCount = isIbiza ? IBIZA_VIDEO_TOUR_NODES.length : rooms.length;
+    const totalHotspots = isIbiza
+      ? IBIZA_VIDEO_TOUR_NODES.reduce((acc, n) => acc + n.links.length, 0)
+      : rooms.reduce((acc, r) => acc + (r.hotspots?.length || 0), 0);
+    const previewChips = isIbiza
+      ? IBIZA_VIDEO_TOUR_NODES.map((n) => ({ id: n.id, name: n.shortTitle }))
+      : rooms.map((r) => ({ id: r.id, name: r.name }));
     const previewImg = resolveProjectPreview(project);
     const isArchivedTour = SAVED_360_TOUR_IDS.includes(project.id);
 
@@ -110,8 +141,10 @@ export function ProjectsManagementPortal({
         className={`group relative rounded-3xl overflow-hidden transition-all duration-300 flex flex-col justify-between border ${
           isCustomBrand
             ? 'bg-[#09090D] border-[#DFC47B]/35 hover:border-[#DFC47B]/80 shadow-[0_25px_65px_rgba(0,0,0,0.9),0_0_40px_rgba(223,196,123,0.14)]'
+            : isUnbranded
+            ? 'bg-[#0B0C10] border-white/20 hover:border-white/55 shadow-[0_25px_65px_rgba(0,0,0,0.9)]'
             : isIbiza
-            ? 'bg-[#0b0d09] border-red-500/45 hover:border-red-500/80 shadow-[0_25px_65px_rgba(0,0,0,0.9),0_0_40px_rgba(220,38,38,0.18)]'
+            ? 'bg-[#0b0d09] border-[#9CD01A]/35 hover:border-[#9CD01A]/80 shadow-[0_25px_65px_rgba(0,0,0,0.9),0_0_35px_rgba(156,208,26,0.14)]'
             : 'bg-[#121318] border-white/10 hover:border-[#9CD01A]/60 shadow-2xl'
         }`}
       >
@@ -150,6 +183,10 @@ export function ProjectsManagementPortal({
                     className="h-5 sm:h-6 w-auto object-contain"
                   />
                 </div>
+              ) : isUnbranded ? (
+                <span className="px-3 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/25 text-white/90 text-[10px] font-mono font-bold uppercase tracking-wider">
+                  RECORRIDO 360° • INDEPENDIENTE
+                </span>
               ) : isIbiza ? (
                 <span className="px-3 py-1.5 rounded-full bg-black/80 backdrop-blur-md border border-[#9CD01A]/40 text-[#9CD01A] text-[10px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-[0_0_15px_rgba(156,208,26,0.25)]">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#9CD01A] animate-pulse" />
@@ -164,7 +201,9 @@ export function ProjectsManagementPortal({
               <span
                 className={`px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider backdrop-blur-md border ${
                   roomCount > 0
-                    ? isCustomBrand
+                    ? isUnbranded
+                      ? 'bg-white/10 border-white/30 text-white'
+                      : isCustomBrand
                       ? 'bg-black/75 border-[#DFC47B]/55 text-[#F1E29B]'
                       : 'bg-[#9CD01A]/20 border-[#9CD01A]/50 text-[#9CD01A]'
                     : 'bg-amber-500/20 border-amber-400/40 text-amber-300'
@@ -179,7 +218,7 @@ export function ProjectsManagementPortal({
               <div>
                 <div
                   className={`flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider mb-1 ${
-                    isCustomBrand ? 'text-[#F1E29B]' : 'text-[#9CD01A]'
+                    isUnbranded ? 'text-white/75' : isCustomBrand ? 'text-[#F1E29B]' : 'text-[#9CD01A]'
                   }`}
                 >
                   <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: primaryColor }} />
@@ -260,7 +299,7 @@ export function ProjectsManagementPortal({
             <div className="flex items-center justify-between gap-2 mb-3">
               <span
                 className={`text-[10px] font-mono font-bold uppercase tracking-widest ${
-                  isCustomBrand ? 'text-[#DFC47B]' : 'text-[#9CD01A]'
+                  isUnbranded ? 'text-white/75' : isCustomBrand ? 'text-[#DFC47B]' : 'text-[#9CD01A]'
                 }`}
               >
                 • {brand ? `${brand.companyName} • ${identity.categoryLabel}` : identity.categoryLabel}
@@ -312,7 +351,7 @@ export function ProjectsManagementPortal({
                   Habitaciones 360° configuradas:
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {rooms.map((r, i) => (
+                  {previewChips.slice(0, 8).map((r, i) => (
                     <span
                       key={r.id}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border ${
@@ -324,6 +363,11 @@ export function ProjectsManagementPortal({
                       {i + 1}. {r.name}
                     </span>
                   ))}
+                  {previewChips.length > 8 && (
+                    <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-white/[0.04] border border-white/10 text-white/50">
+                      +{previewChips.length - 8} más
+                    </span>
+                  )}
                 </div>
               </div>
             ) : (
@@ -345,6 +389,8 @@ export function ProjectsManagementPortal({
                 className={`w-full py-3.5 px-5 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-98 cursor-pointer ${
                   isCustomBrand
                     ? 'text-[#060608] border border-[#F7E8A8]/50 shadow-[0_8px_25px_rgba(223,196,123,0.32)]'
+                    : isUnbranded
+                    ? 'bg-[#F4F4F5] hover:bg-white text-[#09090B] shadow-[0_8px_25px_rgba(255,255,255,0.18)]'
                     : 'bg-[#9CD01A] hover:bg-[#b0eb1e] text-black shadow-[0_8px_25px_rgba(156,208,26,0.3)]'
                 }`}
                 style={isCustomBrand ? { backgroundImage: metallicGradient } : undefined}
@@ -402,6 +448,8 @@ export function ProjectsManagementPortal({
                 className={`w-full py-3.5 px-5 rounded-2xl font-black text-xs sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-98 cursor-pointer ${
                   isCustomBrand
                     ? 'text-[#060608] border border-[#F7E8A8]/50 shadow-[0_8px_25px_rgba(223,196,123,0.32)]'
+                    : isUnbranded
+                    ? 'bg-[#F4F4F5] hover:bg-white text-[#09090B] shadow-[0_8px_25px_rgba(255,255,255,0.18)]'
                     : 'bg-[#9CD01A] hover:bg-[#b0eb1e] text-black shadow-[0_8px_25px_rgba(156,208,26,0.3)]'
                 }`}
                 style={isCustomBrand ? { backgroundImage: metallicGradient } : undefined}

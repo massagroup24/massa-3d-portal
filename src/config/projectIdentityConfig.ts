@@ -1343,6 +1343,52 @@ export const PROJECT_IDENTITIES: Record<string, ProjectIdentity> = {
       levels: '2 Plantas + Atrio Central'
     },
     renders: []
+  },
+
+  // PROYECTO 4: HACIENDA B3 (Recorrido 360° Independiente Sin Membrete)
+  'project_hacienda_b3': {
+    id: 'project_hacienda_b3',
+    slug: 'hacienda-b3',
+    code: 'B3 • 360°',
+    name: 'HACIENDA B3',
+    titlePrefix: 'HACIENDA',
+    titleHighlight: 'B3',
+    categoryLabel: 'RESIDENCIA UNIFAMILIAR • 3 NIVELES',
+    urbanization: 'HACIENDA',
+    lot: 'LOTE B3',
+    location: 'LOTE B3',
+    locationFull: 'HACIENDA B3 • RECORRIDO VIRTUAL 360° • 3 NIVELES',
+    statusBadge: 'RECORRIDO 360° ACTIVO',
+    statusLabel: '16 Escenas 360° • 3 Plantas',
+    brandName: 'RECORRIDO 360°',
+    tagline: 'Residencia contemporánea de tres niveles con sala en doble altura, cuatro habitaciones con baño privado y terraza lounge en tercer piso.',
+    heroVideoUrl: '',
+    heroVideoPoster: '/HACIENDA B3/PP/01 Entrada PP.jpeg',
+    theme: {
+      primaryColor: '#E4E4E7',
+      primaryHover: '#FAFAFA',
+      accentGlow: 'rgba(228, 228, 231, 0.25)',
+      bgColor: '#0A0B0E',
+      surfaceColor: 'rgba(20, 21, 25, 0.82)',
+      borderColor: 'rgba(228, 228, 231, 0.26)',
+      badgeBg: '#E4E4E7',
+      badgeText: '#09090B',
+      fontFamilyTitle: "'Montserrat', 'Inter', sans-serif",
+      fontFamilyBody: "'Inter', sans-serif"
+    },
+    specs: {
+      areaBuilt: '3 Niveles',
+      lotArea: 'Lote B3',
+      lotMetricValue: 'Lote B3',
+      suitesLabel: '4 Suites + Vestier',
+      wellnessLabel: 'Piscina & Terraza 3P',
+      bedrooms: 4,
+      bathrooms: 5,
+      parkingSpaces: 3,
+      modality: 'Recorrido Inmersivo 360°',
+      levels: '3 Plantas'
+    },
+    renders: []
   }
 };
 
@@ -1360,7 +1406,10 @@ export function getProjectIdentity(idOrSlug?: string): ProjectIdentity {
   if (normalized === 'a14' || normalized === 'ibiza-a14' || normalized === 'ibiza_a14' || normalized.includes('ibiza') || normalized.includes('a14')) {
     return PROJECT_IDENTITIES['project_ibiza_a14'];
   }
-  if (normalized === 'f22' || normalized === 'hacienda-f22' || normalized === 'hacienda_f22' || normalized.includes('hacienda') || normalized.includes('f22')) {
+  if (normalized === 'b3' || normalized === 'hacienda-b3' || normalized === 'hacienda_b3' || normalized.includes('hacienda b3') || normalized.includes('hacienda_b3') || normalized.includes('hacienda-b3')) {
+    return PROJECT_IDENTITIES['project_hacienda_b3'];
+  }
+  if (normalized === 'f22' || normalized === 'hacienda-f22' || normalized === 'hacienda_f22' || normalized.includes('f22') || normalized.includes('hacienda club')) {
     return PROJECT_IDENTITIES['project_hacienda_f22'];
   }
   if (normalized.includes('marquimoda')) {

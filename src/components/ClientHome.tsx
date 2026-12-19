@@ -44,7 +44,7 @@ export function ClientHome({
   },
   onContactArchitect
 }: ClientHomeProps) {
-  const isF22 = Boolean(projectName?.includes('F22') || projectName?.includes('HACIENDA') || projectName?.includes('Hacienda'));
+  const isF22 = Boolean(!projectName?.includes('B3') && (projectName?.includes('F22') || projectName?.includes('HACIENDA') || projectName?.includes('Hacienda')));
   const primaryColor = isF22 ? '#DFC47B' : '#9CD01A';
   const heroImageSrc = isF22 
     ? '/HACIENDA F22/FACHADA 3.png' 

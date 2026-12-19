@@ -1,31 +1,48 @@
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Points, PointMaterial } from '@react-three/drei';
 import * as THREE from 'three';
-import { Compass, MousePointerClick, Clock, ArrowRight, Eye, ArrowLeft } from 'lucide-react';
+import {
+  Compass,
+  MousePointerClick,
+  Clock,
+  ArrowRight,
+  Eye,
+  ArrowLeft,
+  Share2,
+  Check,
+  Layers,
+} from 'lucide-react';
 
-function ParticleBackground() {
+function ParticleBackground({ color = '#a3e635' }: { color?: string }) {
   const ref = useRef<THREE.Points>(null);
-  
-  const particlesCount = 3000;
+
+  const particlesCount = 2400;
   const positions = useMemo(() => {
     const pos = new Float32Array(particlesCount * 3);
-    for(let i = 0; i < particlesCount * 3; i++) {
-      pos[i] = (Math.random() - 0.5) * 15; // Spread particles
+    for (let i = 0; i < particlesCount * 3; i++) {
+      pos[i] = (Math.random() - 0.5) * 15;
     }
     return pos;
   }, [particlesCount]);
 
   useFrame((_, delta) => {
     if (ref.current) {
-      ref.current.rotation.x -= delta * 0.05;
-      ref.current.rotation.y -= delta * 0.07;
+      ref.current.rotation.x -= delta * 0.04;
+      ref.current.rotation.y -= delta * 0.06;
     }
   });
 
   return (
     <Points ref={ref} positions={positions} stride={3} frustumCulled={false}>
-      <PointMaterial transparent color="#a3e635" size={0.02} sizeAttenuation={true} depthWrite={false} opacity={0.6} />
+      <PointMaterial
+        transparent
+        color={color}
+        size={0.018}
+        sizeAttenuation={true}
+        depthWrite={false}
+        opacity={0.5}
+      />
     </Points>
   );
 }
@@ -34,9 +51,204 @@ interface WelcomeScreenProps {
   projectName: string;
   onStart: () => void;
   onBack?: () => void;
+  unbranded?: boolean;
+  accentColor?: string;
+  coverImage?: string;
+  shareUrl?: string;
+  sceneCount?: number;
+  floorCount?: number;
 }
 
-export function WelcomeScreen({ projectName, onStart, onBack }: WelcomeScreenProps) {
+export function WelcomeScreen({
+  projectName,
+  onStart,
+  onBack,
+  unbranded = false,
+  accentColor,
+  coverImage,
+  shareUrl,
+  sceneCount,
+  floorCount,
+}: WelcomeScreenProps) {
+  const [copiedShare, setCopiedShare] = useState(false);
+
+  const handleShare = async () => {
+    if (!shareUrl) return;
+    const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    if (isTouch && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${projectName} · Recorrido 360°`,
+          url: shareUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 2500);
+    } catch {}
+  };
+
+  // Diseño editorial neutro sin membretes ni colores corporativos (ej. HACIENDA B3)
+  if (unbranded) {
+    const tone = accentColor || '#E4E4E7';
+    return (
+      <div className="w-full h-full min-h-screen fixed inset-0 z-50 bg-[#08090C] flex flex-col items-center justify-center overflow-y-auto p-4 sm:p-8 select-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {coverImage && (
+          <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+            <img
+              src={encodeURI(coverImage)}
+              alt=""
+              className="w-full h-full object-cover opacity-28 scale-105 blur-[2px]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#07080B]/75 via-[#08090C]/86 to-[#07080B]/96" />
+          </div>
+        )}
+
+        <div className="absolute inset-0 z-0 pointer-events-none">
+          <Canvas camera={{ position: [0, 0, 1] }}>
+            <ParticleBackground color={tone} />
+          </Canvas>
+        </div>
+
+        {/* Barra superior minimalista */}
+        <div className="fixed top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-6 z-40 flex items-center justify-between gap-2 pointer-events-none">
+          <div>
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="pointer-events-auto bg-black/75 hover:bg-black border border-white/20 text-white/90 hover:text-white px-4 py-2.5 rounded-full text-xs font-medium tracking-wider uppercase transition-all flex items-center gap-2 backdrop-blur-xl shadow-2xl cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span>Volver</span>
+              </button>
+            )}
+          </div>
+
+          {shareUrl && (
+            <button
+              type="button"
+              onClick={handleShare}
+              className="pointer-events-auto bg-white/[0.08] hover:bg-white/[0.15] border border-white/25 text-white px-4 py-2.5 rounded-full text-xs font-semibold tracking-wider uppercase transition-all flex items-center gap-2 backdrop-blur-xl shadow-2xl cursor-pointer active:scale-95"
+              style={
+                copiedShare
+                  ? { backgroundColor: tone, borderColor: tone, color: '#09090B' }
+                  : undefined
+              }
+            >
+              {copiedShare ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>¡Enlace copiado!</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Compartir Link</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+
+        <div className="relative z-10 flex flex-col items-center gap-6 sm:gap-8 text-center max-w-2xl mx-auto my-auto py-14 sm:py-16">
+          <div className="inline-flex items-center gap-2.5 bg-white/[0.06] border border-white/20 px-4 py-1.5 rounded-full backdrop-blur-md">
+            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+            <span className="text-white/85 text-[11px] font-mono tracking-[0.24em] uppercase font-semibold">
+              Recorrido Arquitectónico 360°
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            <h1 className="text-4xl sm:text-6xl font-black text-white tracking-[-0.03em] leading-none uppercase drop-shadow-2xl">
+              {projectName}
+            </h1>
+            <p className="text-white/65 text-sm sm:text-base max-w-lg mx-auto font-light leading-relaxed">
+              Explora cada ambiente de forma interactiva en 360° a través de sus niveles y espacios conectados.
+            </p>
+            {(sceneCount || floorCount) && (
+              <div className="pt-1 flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono uppercase tracking-widest text-white/75">
+                {sceneCount ? (
+                  <span className="px-3 py-1 rounded-full bg-white/[0.05] border border-white/15">
+                    {sceneCount} Escenas 360°
+                  </span>
+                ) : null}
+                {floorCount ? (
+                  <span className="px-3 py-1 rounded-full bg-white/[0.05] border border-white/15 inline-flex items-center gap-1.5">
+                    <Layers className="w-3 h-3 text-white/70" />
+                    {floorCount} Plantas Interactivas
+                  </span>
+                ) : null}
+              </div>
+            )}
+          </div>
+
+          <div className="w-full bg-white/[0.04] border border-white/12 rounded-3xl p-5 sm:p-6 backdrop-blur-2xl shadow-2xl grid grid-cols-1 sm:grid-cols-2 gap-5 text-left">
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white shrink-0 mt-0.5">
+                <Compass className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-white font-semibold text-sm mb-1">Giro Libre 360°</h3>
+                <p className="text-white/60 text-xs leading-relaxed">
+                  Desliza con el dedo o arrastra con el cursor en cualquier dirección para observar cada detalle del espacio.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white shrink-0 mt-0.5">
+                <MousePointerClick className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-white font-semibold text-sm mb-1">Puntos & Plantas</h3>
+                <p className="text-white/60 text-xs leading-relaxed">
+                  Toca los indicadores sobre la escena o abre el plano arquitectónico por pisos para cambiar de ambiente.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mt-1 w-full">
+            <button
+              type="button"
+              onClick={onStart}
+              className="w-full sm:w-auto px-9 py-4 bg-[#F4F4F5] hover:bg-white text-[#09090B] text-sm sm:text-base font-bold uppercase tracking-wider rounded-full hover:scale-[1.03] active:scale-95 transition-all shadow-[0_12px_36px_rgba(255,255,255,0.18)] flex items-center justify-center gap-3 group cursor-pointer"
+            >
+              <span>Iniciar Recorrido 360°</span>
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </button>
+
+            {shareUrl && (
+              <button
+                type="button"
+                onClick={handleShare}
+                className="w-full sm:w-auto px-6 py-4 bg-white/[0.06] hover:bg-white/[0.12] text-white text-xs sm:text-sm font-semibold uppercase tracking-wider rounded-full border border-white/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+              >
+                {copiedShare ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>¡Enlace Directo Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-4 h-4 text-white/80" />
+                    <span>Compartir Recorrido</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full h-full min-h-screen fixed inset-0 z-50 bg-[#050508] flex flex-col items-center justify-center overflow-y-auto p-4 sm:p-6 select-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Botón superior Volver al Portal */}
@@ -53,7 +265,7 @@ export function WelcomeScreen({ projectName, onStart, onBack }: WelcomeScreenPro
 
       <div className="absolute inset-0 z-0 pointer-events-none">
         <Canvas camera={{ position: [0, 0, 1] }}>
-          <ParticleBackground />
+          <ParticleBackground color={accentColor || '#a3e635'} />
         </Canvas>
       </div>
       

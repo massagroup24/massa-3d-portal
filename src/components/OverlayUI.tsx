@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Map, ChevronLeft, ChevronDown, Layers, X, Info, Compass } from 'lucide-react';
+import { Map, ChevronLeft, ChevronDown, Layers, X, Info, Compass, Share2, Check } from 'lucide-react';
 import { Room } from '../data/tourData';
 
 interface OverlayUIProps {
@@ -11,6 +11,9 @@ interface OverlayUIProps {
   onBackToHome?: () => void;
   brandLogo?: string;
   brandColor?: string;
+  hideBrandLogo?: boolean;
+  shareUrl?: string;
+  projectName?: string;
   isGyroEnabled?: boolean;
   isGyroSupported?: boolean;
   isGyroPending?: boolean;
@@ -26,6 +29,9 @@ export function OverlayUI({
   onBackToHome,
   brandLogo,
   brandColor = '#9CD01A',
+  hideBrandLogo = false,
+  shareUrl,
+  projectName,
   isGyroEnabled = false,
   isGyroSupported = false,
   isGyroPending = false,
@@ -33,6 +39,7 @@ export function OverlayUI({
 }: OverlayUIProps) {
   const [showIndicator, setShowIndicator] = useState(true);
   const [showMobileInfo, setShowMobileInfo] = useState(false);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [isCompact, setIsCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
   // En móviles (< 768px) el plano inicia minimizado para inmersión panorámica total
   const [isMinimapOpen, setIsMinimapOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 768);
@@ -101,7 +108,7 @@ export function OverlayUI({
     }
     const matchingRoom = Object.values(rooms || {}).find(r => r.floorLevel === selectedFloor && r.floorPlanImage);
     if (matchingRoom?.floorPlanImage) return matchingRoom.floorPlanImage;
-    const isHacienda = brandColor === '#DFC47B' || minimapImage.includes('HACIENDA') || Object.keys(rooms).some(id => id.includes('f22'));
+    const isHacienda = brandColor === '#DFC47B' || minimapImage.includes('HACIENDA F22') || Object.keys(rooms).some(id => id.includes('f22'));
     if (isHacienda) {
       if (selectedFloor === 'Piso 1' || selectedFloor === 'Nivel 1') {
         return '/HACIENDA F22/360/PLANOS/P1-1.png';
@@ -131,8 +138,29 @@ export function OverlayUI({
   if (!currentRoom) return null;
 
   const handleBack = onBackToHome || (() => { window.location.href = '/'; });
-  const isAmho = brandColor === '#DFC47B' || currentRoom?.imageUrl?.includes('HACIENDA') || currentRoom?.id?.includes('f22');
-  const resolvedLogo = brandLogo || (isAmho ? '/branding/amho-horizontal-white.png' : '/MASSA_USO.png');
+  const isAmho = !hideBrandLogo && (brandColor === '#DFC47B' || currentRoom?.imageUrl?.includes('HACIENDA F22') || currentRoom?.id?.includes('f22'));
+  const resolvedLogo = hideBrandLogo ? '' : (brandLogo || (isAmho ? '/branding/amho-horizontal-white.png' : '/MASSA_USO.png'));
+
+  const handleShareDirectLink = async () => {
+    if (!shareUrl) return;
+    const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    if (isTouch && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: projectName ? `${projectName} · Recorrido 360°` : 'Recorrido Virtual 360°',
+          url: shareUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 2500);
+    } catch {}
+  };
 
   return (
     <div
@@ -201,20 +229,49 @@ export function OverlayUI({
             </button>
           )}
 
-          <div 
-            className="backdrop-blur-xl px-2.5 py-1 rounded-full border shadow-md shrink-0 flex items-center justify-center"
-            style={{
-              backgroundColor: isAmho ? 'rgba(8, 8, 10, 0.85)' : 'rgba(255, 255, 255, 0.95)',
-              borderColor: isAmho ? `${brandColor}55` : 'rgba(255, 255, 255, 0.2)',
-              boxShadow: isAmho ? `0 0 15px ${brandColor}30` : undefined
-            }}
-          >
-            <img 
-              src={encodeURI(resolvedLogo)} 
-              alt={isAmho ? "AMHO Construcciones" : "Logo"} 
-              className="h-4 w-auto object-contain"
-            />
-          </div>
+          {shareUrl && (
+            <button
+              type="button"
+              onClick={handleShareDirectLink}
+              className="min-h-11 px-3 py-1.5 flex items-center justify-center gap-1.5 rounded-full border border-white/25 bg-black/85 backdrop-blur-xl text-white text-xs font-bold transition-all active:scale-95 shadow-xl cursor-pointer touch-manipulation"
+              style={
+                copiedShare
+                  ? { backgroundColor: brandColor, borderColor: brandColor, color: '#09090B' }
+                  : undefined
+              }
+              title="Compartir enlace directo a este recorrido 360°"
+              aria-label="Compartir enlace directo al recorrido"
+            >
+              {copiedShare ? (
+                <>
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span>Copiado</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: brandColor }} />
+                  <span className="hidden xs:inline">Compartir</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {!hideBrandLogo && resolvedLogo && (
+            <div 
+              className="backdrop-blur-xl px-2.5 py-1 rounded-full border shadow-md shrink-0 flex items-center justify-center"
+              style={{
+                backgroundColor: isAmho ? 'rgba(8, 8, 10, 0.85)' : 'rgba(255, 255, 255, 0.95)',
+                borderColor: isAmho ? `${brandColor}55` : 'rgba(255, 255, 255, 0.2)',
+                boxShadow: isAmho ? `0 0 15px ${brandColor}30` : undefined
+              }}
+            >
+              <img 
+                src={encodeURI(resolvedLogo)} 
+                alt={isAmho ? "AMHO Construcciones" : "Logo"} 
+                className="h-4 w-auto object-contain"
+              />
+            </div>
+          )}
         </div>
       </header>
 
@@ -324,20 +381,55 @@ export function OverlayUI({
             </button>
           )}
 
-          <div 
-            className="backdrop-blur-xl px-3.5 py-2 rounded-2xl border shadow-xl flex items-center justify-center"
-            style={{
-              backgroundColor: isAmho ? 'rgba(8, 8, 10, 0.85)' : 'rgba(255, 255, 255, 0.95)',
-              borderColor: isAmho ? `${brandColor}55` : 'rgba(255, 255, 255, 0.2)',
-              boxShadow: isAmho ? `0 0 25px ${brandColor}35` : '0 0 20px rgba(255,255,255,0.15)'
-            }}
-          >
-            <img 
-              src={encodeURI(resolvedLogo)} 
-              alt={isAmho ? "AMHO Construcciones" : "Logo"} 
-              className="h-6 lg:h-7 object-contain"
-            />
-          </div>
+          {shareUrl && (
+            <button
+              type="button"
+              onClick={handleShareDirectLink}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-white/25 bg-black/80 hover:bg-black/95 backdrop-blur-xl text-white text-xs font-bold uppercase tracking-wider transition-all shadow-xl cursor-pointer hover:scale-[1.02] active:scale-95"
+              style={
+                copiedShare
+                  ? { backgroundColor: brandColor, borderColor: brandColor, color: '#09090B' }
+                  : undefined
+              }
+              title="Compartir enlace directo a este recorrido 360°"
+            >
+              {copiedShare ? (
+                <>
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>¡Enlace Copiado!</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-4 h-4 shrink-0" style={{ color: brandColor }} />
+                  <span>Compartir Recorrido</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {!hideBrandLogo && resolvedLogo ? (
+            <div 
+              className="backdrop-blur-xl px-3.5 py-2 rounded-2xl border shadow-xl flex items-center justify-center"
+              style={{
+                backgroundColor: isAmho ? 'rgba(8, 8, 10, 0.85)' : 'rgba(255, 255, 255, 0.95)',
+                borderColor: isAmho ? `${brandColor}55` : 'rgba(255, 255, 255, 0.2)',
+                boxShadow: isAmho ? `0 0 25px ${brandColor}35` : '0 0 20px rgba(255,255,255,0.15)'
+              }}
+            >
+              <img 
+                src={encodeURI(resolvedLogo)} 
+                alt={isAmho ? "AMHO Construcciones" : "Logo"} 
+                className="h-6 lg:h-7 object-contain"
+              />
+            </div>
+          ) : projectName ? (
+            <div className="backdrop-blur-xl px-4 py-2.5 rounded-2xl border border-white/20 bg-black/75 shadow-xl flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: brandColor }} />
+              <span className="text-xs font-mono font-bold uppercase tracking-[0.18em] text-white/90">
+                {projectName}
+              </span>
+            </div>
+          ) : null}
         </div>
       </header>
 
@@ -394,7 +486,7 @@ export function OverlayUI({
                   const label = 
                     floor === 'Piso 1' ? 'P1 • Social' : 
                     floor === 'Piso 2' ? 'P2 • Suites' : 
-                    floor === 'Piso 3' ? 'P3 • Sky' : floor;
+                    floor === 'Piso 3' ? (hideBrandLogo ? 'P3 • Terraza' : 'P3 • Sky') : floor;
 
                   return (
                     <button
@@ -492,7 +584,7 @@ export function OverlayUI({
                   const label = 
                     floor === 'Piso 1' ? 'Piso 1 • Social' : 
                     floor === 'Piso 2' ? 'Piso 2 • Suites' : 
-                    floor === 'Piso 3' ? 'Piso 3 • Sky Lounge' : floor;
+                    floor === 'Piso 3' ? (hideBrandLogo ? 'Piso 3 • Terraza' : 'Piso 3 • Sky Lounge') : floor;
 
                   return (
                     <button

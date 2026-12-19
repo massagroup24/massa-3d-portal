@@ -19,6 +19,8 @@ interface TourContainerProps {
   projectName?: string;
   brandLogo?: string;
   brandColor?: string;
+  hideBrandLogo?: boolean;
+  shareUrl?: string;
 }
 
 export function TourContainer({
@@ -29,9 +31,11 @@ export function TourContainer({
   onNavigate,
   onBackToHome,
   tourEmbedUrl,
-  projectName = 'Recorrido Virtual MASSA',
+  projectName = 'Recorrido Virtual 360°',
   brandLogo,
-  brandColor
+  brandColor,
+  hideBrandLogo = false,
+  shareUrl,
 }: TourContainerProps) {
   useImmersiveViewport();
   const [isIdle, setIsIdle] = useState(false);
@@ -274,7 +278,7 @@ export function TourContainer({
           isIdle={isIdle && transitionPhase === 'idle' && !isGyroEnabled}
           isGyroEnabled={isGyroEnabled}
           brandColor={brandColor}
-          brandName={projectName?.includes('F22') ? 'AMHO CONSTRUCCIONES' : 'MASSA HOME'}
+          brandName={hideBrandLogo ? projectName : projectName?.includes('F22') ? 'AMHO CONSTRUCCIONES' : 'MASSA HOME'}
         />
       </div>
 
@@ -327,6 +331,9 @@ export function TourContainer({
           onBackToHome={onBackToHome}
           brandLogo={brandLogo}
           brandColor={brandColor}
+          hideBrandLogo={hideBrandLogo}
+          shareUrl={shareUrl}
+          projectName={projectName}
           isGyroEnabled={isGyroEnabled}
           isGyroSupported={isGyroSupported}
           isGyroPending={isGyroPending}

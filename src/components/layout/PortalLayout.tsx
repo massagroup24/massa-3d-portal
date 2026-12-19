@@ -32,7 +32,7 @@ export function PortalLayout({
   onContact,
   onBackToPortfolio,
 }: PortalLayoutProps) {
-  const isF22 = Boolean(projectName?.includes('F22') || projectName?.includes('HACIENDA') || projectName?.includes('Hacienda'));
+  const isF22 = Boolean(!projectName?.includes('B3') && (projectName?.includes('F22') || projectName?.includes('HACIENDA') || projectName?.includes('Hacienda')));
   const primaryColor = isF22 ? '#DFC47B' : '#9CD01A';
   return (
     <div className="relative min-h-screen w-full bg-[#0D0D0E] text-[#F5F5F5] flex flex-col overflow-x-hidden selection:bg-[#9CD01A] selection:text-[#0D0D0E]">

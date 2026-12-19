@@ -266,6 +266,10 @@ function MainPortal() {
     : undefined;
 
   if (tourStarted && currentProject) {
+    const isUnbranded = Boolean(currentProject.unbranded);
+    const shareSlug = currentProject.shareSlug || currentProject.id;
+    const directShareUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}/tour/${shareSlug}` : undefined;
     return (
       <TourContainer
         currentRoom={currentRoom}
@@ -276,8 +280,22 @@ function MainPortal() {
         onBackToHome={handleBackToPortal}
         tourEmbedUrl={currentProject.tourType === 'matterport_iframe' ? currentProject.tourEmbedUrl : undefined}
         projectName={currentProject.name}
-        brandLogo={currentProject.id === 'project_hacienda_f22' ? '/branding/amho-horizontal-white.png' : undefined}
-        brandColor={currentProject.id === 'project_hacienda_f22' ? '#DFC47B' : undefined}
+        brandLogo={
+          isUnbranded
+            ? undefined
+            : currentProject.id === 'project_hacienda_f22'
+            ? '/branding/amho-horizontal-white.png'
+            : undefined
+        }
+        brandColor={
+          isUnbranded
+            ? '#E4E4E7'
+            : currentProject.id === 'project_hacienda_f22'
+            ? '#DFC47B'
+            : undefined
+        }
+        hideBrandLogo={isUnbranded}
+        shareUrl={directShareUrl}
       />
     );
   }
@@ -550,6 +568,8 @@ export default function App() {
         <Route path="/ibiza-a14" element={<Navigate to="/proyecto/ibiza-a14" replace />} />
         <Route path="/f22" element={<Navigate to="/proyecto/hacienda-f22" replace />} />
         <Route path="/hacienda-f22" element={<Navigate to="/proyecto/hacienda-f22" replace />} />
+        <Route path="/b3" element={<Navigate to="/tour/hacienda-b3" replace />} />
+        <Route path="/hacienda-b3" element={<Navigate to="/tour/hacienda-b3" replace />} />
       </Routes>
     </LazyMotion>
   );

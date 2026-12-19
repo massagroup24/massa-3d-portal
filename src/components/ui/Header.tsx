@@ -23,7 +23,7 @@ export function Header({
   onBackToPortfolio,
   className = '',
 }: HeaderProps) {
-  const isF22 = Boolean(projectName?.includes('F22') || projectName?.includes('HACIENDA') || projectName?.includes('Hacienda'));
+  const isF22 = Boolean(!projectName?.includes('B3') && (projectName?.includes('F22') || projectName?.includes('HACIENDA') || projectName?.includes('Hacienda')));
   const primaryColor = isF22 ? '#DFC47B' : '#9CD01A';
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);

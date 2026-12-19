@@ -11,13 +11,16 @@ import {
   ChevronDown,
   Box,
   Smartphone,
-  ExternalLink
+  ExternalLink,
+  Share2,
+  Check
 } from 'lucide-react';
 import { CANONICAL_PROJECTS, type CanonicalProject, formatAreaMetric } from '../../data/canonicalProjects';
 import { TRUSTED_PARTNERS_ROW1, TRUSTED_PARTNERS_ROW2 } from '../../data/commercialData';
 import { CommercialLoginModal } from './CommercialLoginModal';
 import { ArchitecturalVideoScanOverlay } from './ArchitecturalVideoScanOverlay';
 import { Project, projectsData } from '../../data/tourData';
+import { IBIZA_VIDEO_TOUR_NODES } from '../../config/ibizaVideoTour';
 import { getProjectIdentity, resolveActiveProject3DModel, type ActiveProject3DModelItem } from '../../config/projectIdentityConfig';
 import { supabase } from '../../supabase';
 import massaLogoInline from '../../assets/branding/massa-uso.png?inline';
@@ -50,6 +53,33 @@ export function VipCommercialLanding({
   const [filterTipo, setFilterTipo] = useState<string>('todos');
   const [filterEstado, setFilterEstado] = useState<string>('todos');
   const [filterAño, setFilterAño] = useState<string>('todos');
+  const [copiedTourShareId, setCopiedTourShareId] = useState<string | null>(null);
+
+  const handleShareTourDirectLink = async (e: React.MouseEvent, proj: Project) => {
+    e.stopPropagation();
+    const slug = proj.shareSlug || proj.id;
+    const url = `${window.location.origin}/tour/${slug}`;
+    trackClarityEvent(`hub_360_share_${proj.id}`);
+    const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    if (isTouch && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${proj.name} · Recorrido 360°`,
+          url,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedTourShareId(proj.id);
+      window.setTimeout(() => {
+        setCopiedTourShareId((prev) => (prev === proj.id ? null : prev));
+      }, 2500);
+    } catch {}
+  };
 
   const filterOptions = useMemo(() => {
     const tipos = Array.from(new Set(CANONICAL_PROJECTS.map(p => p.tipo)));
@@ -140,9 +170,14 @@ export function VipCommercialLanding({
 
   const active3DModelsCount = active3DProjects.length;
 
-  // Proyectos en la biblioteca de Recorridos 360° (Hacienda F22, Sede Marquimoda e Ibiza A14 en construcción)
+  // Proyectos en la biblioteca de Recorridos 360° (Hacienda F22, Sede Marquimoda, Ibiza A14 y Hacienda B3)
   const hosted360Projects: Project[] = useMemo(() => {
-    const orderedIds = ['project_hacienda_f22', 'project_1782912175010', 'project_ibiza_a14'];
+    const orderedIds = [
+      'project_hacienda_f22',
+      'project_1782912175010',
+      'project_ibiza_a14',
+      'project_hacienda_b3',
+    ];
     const baseList = orderedIds
       .map((id) => projects[id] || projectsData[id])
       .filter((p): p is Project => Boolean(p));
@@ -1810,27 +1845,40 @@ export function VipCommercialLanding({
                     <span className="px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-white/85">
                       Escenas interactivas:{' '}
                       <strong className="massa-metallic-text">
-                        {hosted360Projects.reduce((acc, p) => acc + Object.keys(p.rooms || {}).length, 0)}
+                        {hosted360Projects.reduce(
+                          (acc, p) =>
+                            acc +
+                            (p.id === 'project_ibiza_a14'
+                              ? IBIZA_VIDEO_TOUR_NODES.length
+                              : Object.keys(p.rooms || {}).length),
+                          0
+                        )}
                       </strong>
                     </span>
                   </div>
                 </div>
 
-                {/* Cuadrícula de Proyectos 360° Realizados y En Construcción */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+                {/* Cuadrícula de Proyectos 360° Realizados */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6">
                   {hosted360Projects.map((proj, index) => {
                     const identity = getProjectIdentity(proj.id);
                     const isHacienda = proj.id === 'project_hacienda_f22';
                     const isIbiza = proj.id === 'project_ibiza_a14';
+                    const isUnbranded = Boolean(proj.unbranded || proj.id === 'project_hacienda_b3');
                     const brand = identity.clientBrand;
                     const isCustomBrand = Boolean(brand && isHacienda);
-                    const primaryColor = isHacienda ? '#DFC47B' : '#9CD01A';
+                    const primaryColor = isHacienda ? '#DFC47B' : isUnbranded ? '#E4E4E7' : '#9CD01A';
 
                     const rooms = Object.values(proj.rooms || {});
                     const activeSpheres = rooms.filter((r) => Boolean(r.imageUrl && r.imageUrl.trim()));
-                    const isUnderConstruction = isIbiza || activeSpheres.length === 0;
-                    const roomCount = rooms.length;
-                    const totalHotspots = rooms.reduce((acc, r) => acc + (r.hotspots?.length || 0), 0);
+                    const isUnderConstruction = !isIbiza && activeSpheres.length === 0;
+                    const roomCount = isIbiza ? IBIZA_VIDEO_TOUR_NODES.length : rooms.length;
+                    const totalHotspots = isIbiza
+                      ? IBIZA_VIDEO_TOUR_NODES.reduce((acc, n) => acc + n.links.length, 0)
+                      : rooms.reduce((acc, r) => acc + (r.hotspots?.length || 0), 0);
+                    const previewChips = isIbiza
+                      ? IBIZA_VIDEO_TOUR_NODES.map((n) => ({ id: n.id, name: n.shortTitle }))
+                      : rooms.map((r) => ({ id: r.id, name: r.name }));
                     const firstRoomImg = activeSpheres[0]?.imageUrl;
                     const previewImg = isHacienda
                       ? '/HACIENDA F22/FACHADA 3.png'
@@ -1842,6 +1890,8 @@ export function VipCommercialLanding({
                         className={`group relative rounded-3xl overflow-hidden flex flex-col justify-between transition-all duration-300 border ${
                           isUnderConstruction
                             ? 'bg-[#0C0B0E] border-red-500/45 hover:border-red-500/80 shadow-[0_20px_50px_rgba(0,0,0,0.88),0_0_35px_rgba(220,38,38,0.16)]'
+                            : isUnbranded
+                            ? 'bg-[#0B0C10] border-white/20 hover:border-white/55 shadow-[0_20px_50px_rgba(0,0,0,0.88),0_0_30px_rgba(255,255,255,0.06)]'
                             : isCustomBrand
                             ? 'bg-[#09090D] border-[#DFC47B]/35 hover:border-[#DFC47B]/80 shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_35px_rgba(223,196,123,0.12)]'
                             : 'bg-[#0D1016] border-white/12 hover:border-[#9CD01A]/70 shadow-[0_20px_50px_rgba(0,0,0,0.85)]'
@@ -1875,18 +1925,22 @@ export function VipCommercialLanding({
                             <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
                               <span
                                 className={`px-2.5 py-1 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider backdrop-blur-md border ${
-                                  isCustomBrand
+                                  isUnbranded
+                                    ? 'bg-black/75 border-white/25 text-white/90'
+                                    : isCustomBrand
                                     ? 'bg-black/75 border-[#DFC47B]/50 text-[#F1E29B]'
                                     : 'bg-black/75 border-[#9CD01A]/45 text-[#9CD01A]'
                                 }`}
                               >
-                                {isCustomBrand ? 'AMHO • 360°' : `OBRA 360° #0${index + 1}`}
+                                {isUnbranded ? 'RECORRIDO 360°' : isCustomBrand ? 'AMHO • 360°' : `OBRA 360° #0${index + 1}`}
                               </span>
 
                               {!isUnderConstruction && (
                                 <span
                                   className={`px-2.5 py-1 rounded-full text-[9px] font-mono font-bold uppercase tracking-wider backdrop-blur-md border flex items-center gap-1.5 ${
-                                    isCustomBrand
+                                    isUnbranded
+                                      ? 'bg-white/10 border-white/30 text-white'
+                                      : isCustomBrand
                                       ? 'bg-black/80 border-[#DFC47B]/55 text-[#F1E29B]'
                                       : 'bg-[#9CD01A]/20 border-[#9CD01A]/50 text-[#D9FF66]'
                                   }`}
@@ -1904,7 +1958,7 @@ export function VipCommercialLanding({
                             <div className="absolute bottom-3.5 left-4 right-4">
                               <div
                                 className={`flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider mb-1 ${
-                                  isCustomBrand ? 'text-[#F1E29B]' : 'text-[#9CD01A]'
+                                  isUnbranded ? 'text-white/75' : isCustomBrand ? 'text-[#F1E29B]' : 'text-[#9CD01A]'
                                 }`}
                               >
                                 <MapPin className="w-3 h-3 shrink-0" style={{ color: primaryColor }} />
@@ -1926,6 +1980,11 @@ export function VipCommercialLanding({
                                   <>
                                     <span>IBIZA </span>
                                     <span className="massa-metallic-text">A14</span>
+                                  </>
+                                ) : isUnbranded ? (
+                                  <>
+                                    <span>HACIENDA </span>
+                                    <span className="text-[#E4E4E7]">B3</span>
                                   </>
                                 ) : (
                                   proj.name
@@ -1958,7 +2017,7 @@ export function VipCommercialLanding({
                                   {isUnderConstruction ? 'EN OBRA' : roomCount}
                                 </div>
                                 <div className="text-[9px] font-mono uppercase text-white/45">
-                                  {isUnderConstruction ? 'Estado 360°' : 'Esferas 360°'}
+                                  {isUnderConstruction ? 'Estado 360°' : isIbiza ? 'Escenas 360°' : 'Esferas 360°'}
                                 </div>
                               </div>
                               <div
@@ -1981,7 +2040,7 @@ export function VipCommercialLanding({
 
                             {/* Chips de las primeras habitaciones */}
                             <div className="flex flex-wrap gap-1.5">
-                              {rooms.slice(0, 4).map((r, i) => (
+                              {previewChips.slice(0, 4).map((r, i) => (
                                 <span
                                   key={r.id}
                                   className={`px-2 py-0.5 rounded-md text-[10px] font-mono border truncate max-w-[140px] ${
@@ -1993,17 +2052,17 @@ export function VipCommercialLanding({
                                   {i + 1}. {r.name}
                                 </span>
                               ))}
-                              {rooms.length > 4 && (
+                              {previewChips.length > 4 && (
                                 <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-white/[0.04] border border-white/10 text-white/50">
-                                  +{rooms.length - 4} más
+                                  +{previewChips.length - 4} más
                                 </span>
                               )}
                             </div>
                           </div>
                         </div>
 
-                        {/* Botón Principal con Efecto Burbuja Aqua */}
-                        <div className="p-4 sm:p-5 pt-0">
+                        {/* Botón Principal + Botón de Compartir Link Directo */}
+                        <div className="p-4 sm:p-5 pt-0 flex flex-col gap-2">
                           <button
                             type="button"
                             onClick={() => {
@@ -2017,9 +2076,11 @@ export function VipCommercialLanding({
                                 onSelectProjectForPortal(proj.id);
                               }
                             }}
-                            className={`w-full py-3.5 px-4 rounded-full font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer ${
+                            className={`w-full py-3.5 px-4 rounded-full font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95 ${
                               isUnderConstruction
                                 ? 'apple-aqua-bubble border-red-500/50 text-red-200'
+                                : isUnbranded
+                                ? 'bg-[#F4F4F5] hover:bg-white text-[#09090B] shadow-[0_10px_28px_rgba(255,255,255,0.16)]'
                                 : isCustomBrand
                                 ? 'apple-aqua-bubble-gold text-[#060608]'
                                 : 'apple-aqua-bubble-lime text-[#060804]'
@@ -2031,6 +2092,33 @@ export function VipCommercialLanding({
                             </span>
                             <ArrowUpRight className="w-4 h-4 stroke-[2.5]" />
                           </button>
+
+                          {!isUnderConstruction && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleShareTourDirectLink(e, proj)}
+                              className={`w-full py-2.5 px-4 rounded-full font-mono font-bold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 border transition-all cursor-pointer active:scale-95 ${
+                                copiedTourShareId === proj.id
+                                  ? 'bg-white text-[#09090B] border-white'
+                                  : isUnbranded
+                                  ? 'bg-white/[0.06] hover:bg-white/[0.13] border-white/20 text-white/90'
+                                  : 'bg-white/[0.04] hover:bg-white/[0.10] border-white/12 text-white/75 hover:text-white'
+                              }`}
+                              title="Copiar o compartir el link directo a este recorrido 360°"
+                            >
+                              {copiedTourShareId === proj.id ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 shrink-0" />
+                                  <span>¡Enlace Directo Copiado!</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Share2 className="w-3.5 h-3.5 shrink-0" style={{ color: primaryColor }} />
+                                  <span>Compartir Link Directo</span>
+                                </>
+                              )}
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
