@@ -1,12 +1,24 @@
 import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Smartphone, X, Share2, PlusSquare } from 'lucide-react';
+import { projectsData, resolveCanonicalProjectId } from '../data/tourData';
 
 export function PWAInstallBanner() {
+  const location = useLocation();
   const [deferredPrompt, setDeferredPrompt] = useState<any | null>(null);
   const [showBanner, setShowBanner] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [showIOSModal, setShowIOSModal] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+
+  const isUnbrandedTourRoute = (() => {
+    const path = location.pathname;
+    if (/^\/(hacienda-b3|b3)(\/|$)/i.test(path)) return true;
+    const tourMatch = path.match(/^\/tour\/([^/]+)/i);
+    if (!tourMatch) return false;
+    const canonical = resolveCanonicalProjectId(decodeURIComponent(tourMatch[1]));
+    return Boolean(projectsData[canonical]?.unbranded);
+  })();
 
   useEffect(() => {
     // Detectar si ya está en modo standalone (instalada en escritorio)
@@ -73,7 +85,7 @@ export function PWAInstallBanner() {
     setDeferredPrompt(null);
   };
 
-  if (isInstalled || !showBanner) return null;
+  if (isUnbrandedTourRoute || isInstalled || !showBanner) return null;
 
   return (
     <>

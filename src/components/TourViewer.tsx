@@ -47,27 +47,105 @@ interface CameraControllerProps {
   room: Room;
 }
 
-function CameraController({ isTransitioning, targetPosition, room }: CameraControllerProps) {
-  const { camera } = useThree();
-  const targetVecRef = useRef<THREE.Vector3 | null>(null);
+function getOptimalBaseFov(width: number, height: number): number {
+  if (!width || !height) return 75;
+  const aspect = width / height;
+  // En pantallas móviles verticales (aspect < 0.78), ampliar ligeramente el FOV vertical (84°)
+  // evita el efecto "túnel" y ofrece un ángulo horizontal natural sin deformación ojo de pez.
+  if (aspect < 0.62) return 85;
+  if (aspect < 0.85) return 80;
+  return 75;
+}
 
-  // Mantener un FOV óptimo y fiel (75°) tanto en PC como en móviles sin distorsión ojo de pez
+function CameraController({ isTransitioning, targetPosition, room }: CameraControllerProps) {
+  const { camera, gl, size } = useThree();
+  const targetVecRef = useRef<THREE.Vector3 | null>(null);
+  const baseFov = getOptimalBaseFov(size.width, size.height);
+  const userFovRef = useRef<number>(baseFov);
+  const prevRoomIdRef = useRef<string>(room.id);
+
+  // Restablecer FOV óptimo al cambiar de ambiente o al rotar el celular (vertical <-> horizontal)
   useEffect(() => {
-    (camera as any).fov = 75;
-    camera.position.set(0, 0, 0.1);
+    const roomChanged = prevRoomIdRef.current !== room.id;
+    prevRoomIdRef.current = room.id;
+    userFovRef.current = baseFov;
+    (camera as THREE.PerspectiveCamera).fov = baseFov;
+    if (roomChanged) {
+      camera.position.set(0, 0, 0.1);
+    }
     camera.updateProjectionMatrix();
-  }, [camera, room.id]);
+  }, [camera, room.id, baseFov]);
+
+  // Gestos móviles nativos: Pinch-to-Zoom (2 dedos), doble toque para restablecer zoom y rueda en PC
+  useEffect(() => {
+    const dom = gl.domElement;
+    if (!dom) return;
+
+    let pinchStartDist: number | null = null;
+    let pinchStartFov = userFovRef.current;
+    let lastTapTime = 0;
+
+    const getTouchDist = (t1: Touch, t2: Touch) =>
+      Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        pinchStartDist = getTouchDist(e.touches[0], e.touches[1]);
+        pinchStartFov = userFovRef.current;
+      } else if (e.touches.length === 1) {
+        const now = Date.now();
+        if (now - lastTapTime < 280 && Math.abs(userFovRef.current - baseFov) > 2) {
+          userFovRef.current = baseFov;
+          lastTapTime = 0;
+        } else {
+          lastTapTime = now;
+        }
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartDist && pinchStartDist > 12) {
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        const scale = pinchStartDist / Math.max(dist, 12);
+        userFovRef.current = THREE.MathUtils.clamp(pinchStartFov * scale, 42, 92);
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) {
+        pinchStartDist = null;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      userFovRef.current = THREE.MathUtils.clamp(userFovRef.current + e.deltaY * 0.035, 42, 90);
+    };
+
+    dom.addEventListener('touchstart', onTouchStart, { passive: true });
+    dom.addEventListener('touchmove', onTouchMove, { passive: true });
+    dom.addEventListener('touchend', onTouchEnd, { passive: true });
+    dom.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    dom.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      dom.removeEventListener('touchstart', onTouchStart);
+      dom.removeEventListener('touchmove', onTouchMove);
+      dom.removeEventListener('touchend', onTouchEnd);
+      dom.removeEventListener('touchcancel', onTouchEnd);
+      dom.removeEventListener('wheel', onWheel);
+    };
+  }, [gl, baseFov]);
 
   // Manejo de transiciones cinemáticas fluidas hacia el hotspot seleccionado
   useEffect(() => {
     if (!isTransitioning) {
       camera.position.set(0, 0, 0.1);
-      (camera as any).fov = 75;
+      (camera as THREE.PerspectiveCamera).fov = userFovRef.current;
       camera.updateProjectionMatrix();
       targetVecRef.current = null;
     } else {
       if (targetPosition && targetPosition.length === 3) {
-        // Moverse hacia el hotspot en 3D
         const vec = new THREE.Vector3(...targetPosition).normalize().multiplyScalar(35);
         targetVecRef.current = vec;
       } else {
@@ -79,14 +157,17 @@ function CameraController({ isTransitioning, targetPosition, room }: CameraContr
   }, [isTransitioning, targetPosition, camera, room.id]);
 
   useFrame(() => {
+    const cam = camera as THREE.PerspectiveCamera;
     if (isTransitioning && targetVecRef.current) {
       camera.position.lerp(targetVecRef.current, 0.08);
-      const currentFov = (camera as any).fov;
       const targetFov = 42;
-      if (Math.abs(currentFov - targetFov) > 0.1) {
-        (camera as any).fov = THREE.MathUtils.lerp(currentFov, targetFov, 0.08);
-        camera.updateProjectionMatrix();
+      if (Math.abs(cam.fov - targetFov) > 0.1) {
+        cam.fov = THREE.MathUtils.lerp(cam.fov, targetFov, 0.08);
+        cam.updateProjectionMatrix();
       }
+    } else if (Math.abs(cam.fov - userFovRef.current) > 0.08) {
+      cam.fov = THREE.MathUtils.lerp(cam.fov, userFovRef.current, 0.18);
+      cam.updateProjectionMatrix();
     }
   });
 
@@ -145,13 +226,14 @@ export function TourViewer({
   const [contextLost, setContextLost] = useState(false);
   const restart = useCallback(() => { setContextLost(false); setRendererKey(value => value + 1); }, []);
   const markLost = useCallback(() => setContextLost(true), []);
+  const isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
   if (!room) return null;
 
   return (
     <ViewerBoundary key={rendererKey} onRetry={restart}>
     <Canvas 
       camera={{ position: [0, 0, 0.1], fov: 75 }}
-      dpr={[1, 2.5]}
+      dpr={isTouchDevice ? [1, 2] : [1, 2.5]}
       gl={{ 
         powerPreference: 'high-performance',
         antialias: true,
@@ -210,10 +292,10 @@ export function TourViewer({
           enabled={!isTransitioning}
           enableZoom={false} 
           enablePan={false} 
-          touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }}
+          touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.ROTATE }}
           enableDamping={true}
           dampingFactor={0.08}
-          rotateSpeed={-0.65}
+          rotateSpeed={isTouchDevice ? -0.55 : -0.65}
           autoRotate={isIdle && !isTransitioning}
           autoRotateSpeed={0.35}
         />

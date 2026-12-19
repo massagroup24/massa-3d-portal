@@ -502,6 +502,38 @@ function MainPortal() {
   );
 }
 
+function Project3DSuspenseFallback() {
+  const isF22Route =
+    typeof window !== 'undefined' &&
+    /f22|hacienda[-_]f22/i.test(window.location.pathname);
+
+  useEffect(() => {
+    if (!isF22Route) return;
+    const prevTitle = document.title;
+    document.title = 'HACIENDA CLUB F22 • Visor 3D Interactivo | AMHO CONSTRUCCIONES';
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const prevHref = icon?.getAttribute('href');
+    if (icon) icon.href = encodeURI('/HACIENDA F22/branding/amho-icon.png');
+    return () => {
+      document.title = prevTitle;
+      if (icon && prevHref) icon.href = prevHref;
+    };
+  }, [isF22Route]);
+
+  return (
+    <div className="fixed inset-0 bg-[#05070A] flex items-center justify-center px-4 text-center">
+      <span
+        className="text-xs font-mono uppercase tracking-[0.22em] animate-pulse"
+        style={{ color: isF22Route ? '#DFC47B' : '#9CD01A' }}
+      >
+        {isF22Route
+          ? 'Cargando Visor 3D Exclusivo • Hacienda Club F22 · AMHO Construcciones...'
+          : 'Cargando Visor 3D Exclusivo • Casa Ibiza A14...'}
+      </span>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <LazyMotion features={domAnimation}>
@@ -515,32 +547,7 @@ export default function App() {
         <Route
           path="/proyecto/:id/3d"
           element={
-            <Suspense
-              fallback={
-                (() => {
-                  const isF22Route =
-                    typeof window !== 'undefined' &&
-                    /f22|hacienda/i.test(window.location.pathname);
-                  if (typeof document !== 'undefined' && isF22Route) {
-                    document.title = 'HACIENDA CLUB F22 • Visor 3D Interactivo | AMHO CONSTRUCCIONES';
-                    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-                    if (icon) icon.href = encodeURI('/HACIENDA F22/branding/amho-icon.png');
-                  }
-                  return (
-                    <div className="fixed inset-0 bg-[#05070A] flex items-center justify-center px-4 text-center">
-                      <span
-                        className="text-xs font-mono uppercase tracking-[0.22em] animate-pulse"
-                        style={{ color: isF22Route ? '#DFC47B' : '#9CD01A' }}
-                      >
-                        {isF22Route
-                          ? 'Cargando Visor 3D Exclusivo • Hacienda Club F22 · AMHO Construcciones...'
-                          : 'Cargando Visor 3D Exclusivo • Casa Ibiza A14...'}
-                      </span>
-                    </div>
-                  );
-                })()
-              }
-            >
+            <Suspense fallback={<Project3DSuspenseFallback />}>
               <IbizaStandalone3DPage />
             </Suspense>
           }

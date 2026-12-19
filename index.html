@@ -2,9 +2,25 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/massa-cube-transparent.png" />
-    <link rel="apple-touch-icon" href="/massa-cube-transparent.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link id="app-favicon" rel="icon" type="image/png" href="/massa-cube-transparent.png" />
+    <link id="app-apple-icon" rel="apple-touch-icon" href="/massa-cube-transparent.png" />
+    <link id="app-manifest" rel="manifest" href="/manifest.json" />
+    <script>
+      (function () {
+        if (/^\/(tour\/(hacienda-b3|project_hacienda_b3)|hacienda-b3|b3)(\/|$)/i.test(window.location.pathname)) {
+          document.title = 'HACIENDA B3 · Recorrido Virtual 360°';
+          var fav = document.getElementById('app-favicon');
+          if (fav) {
+            fav.setAttribute('type', 'image/svg+xml');
+            fav.setAttribute('href', '/tour-360-icon.svg');
+          }
+          var apple = document.getElementById('app-apple-icon');
+          if (apple) apple.setAttribute('href', '/tour-360-icon.png');
+          var man = document.getElementById('app-manifest');
+          if (man) man.setAttribute('href', '/manifest-360.json');
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Cinzel:wght@700;800;900&family=Cormorant+Garamond:ital,wght@1,600;1,700&family=Inter:wght@300;400;500;600;700;800;900&family=Montserrat:wght@800;900&family=Oswald:wght@700&family=Outfit:wght@800;900&family=Playfair+Display:ital,wght@0,700;0,800;0,900;1,600;1,700;1,800&family=Syne:wght@700;800;900&family=Unbounded:wght@800;900&display=swap" rel="stylesheet">

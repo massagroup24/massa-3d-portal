@@ -1,0 +1,24 @@
+{
+  "name": "Recorrido Virtual 360°",
+  "short_name": "Tour 360°",
+  "description": "Visor interactivo de recorrido virtual 360°",
+  "start_url": "/tour/hacienda-b3",
+  "display": "standalone",
+  "background_color": "#08090C",
+  "theme_color": "#08090C",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/tour-360-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/tour-360-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

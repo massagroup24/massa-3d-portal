@@ -17,7 +17,8 @@ import {
 function ParticleBackground({ color = '#a3e635' }: { color?: string }) {
   const ref = useRef<THREE.Points>(null);
 
-  const particlesCount = 2400;
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  const particlesCount = isMobile ? 900 : 2200;
   const positions = useMemo(() => {
     const pos = new Float32Array(particlesCount * 3);
     for (let i = 0; i < particlesCount * 3; i++) {
@@ -72,6 +73,29 @@ export function WelcomeScreen({
 }: WelcomeScreenProps) {
   const [copiedShare, setCopiedShare] = useState(false);
 
+  const copyToClipboardSafe = async (text: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
   const handleShare = async () => {
     if (!shareUrl) return;
     const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
@@ -86,43 +110,50 @@ export function WelcomeScreen({
         if (err?.name === 'AbortError') return;
       }
     }
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    if (await copyToClipboardSafe(shareUrl)) {
       setCopiedShare(true);
       window.setTimeout(() => setCopiedShare(false), 2500);
-    } catch {}
+    }
   };
 
   // Diseño editorial neutro sin membretes ni colores corporativos (ej. HACIENDA B3)
   if (unbranded) {
     const tone = accentColor || '#E4E4E7';
     return (
-      <div className="w-full h-full min-h-screen fixed inset-0 z-50 bg-[#08090C] flex flex-col items-center justify-center overflow-y-auto p-4 sm:p-8 select-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div
+        style={{
+          paddingTop: 'max(0.875rem, calc(env(safe-area-inset-top, 0px) + 0.5rem))',
+          paddingBottom: 'max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem))',
+          paddingLeft: 'max(1rem, calc(env(safe-area-inset-left, 0px) + 0.75rem))',
+          paddingRight: 'max(1rem, calc(env(safe-area-inset-right, 0px) + 0.75rem))',
+        }}
+        className="w-full h-[100dvh] min-h-[100dvh] fixed inset-0 z-50 bg-[#08090C] flex flex-col justify-between overflow-y-auto overscroll-contain sm:p-8 select-none"
+      >
         {coverImage && (
-          <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
+          <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
             <img
               src={encodeURI(coverImage)}
               alt=""
-              className="w-full h-full object-cover opacity-28 scale-105 blur-[2px]"
+              className="w-full h-full object-cover opacity-30 scale-105 blur-[2px]"
             />
             <div className="absolute inset-0 bg-gradient-to-b from-[#07080B]/75 via-[#08090C]/86 to-[#07080B]/96" />
           </div>
         )}
 
-        <div className="absolute inset-0 z-0 pointer-events-none">
-          <Canvas camera={{ position: [0, 0, 1] }}>
+        <div className="fixed inset-0 z-0 pointer-events-none">
+          <Canvas dpr={[1, 1.5]} camera={{ position: [0, 0, 1] }}>
             <ParticleBackground color={tone} />
           </Canvas>
         </div>
 
-        {/* Barra superior minimalista */}
-        <div className="fixed top-4 left-4 right-4 sm:top-6 sm:left-6 sm:right-6 z-40 flex items-center justify-between gap-2 pointer-events-none">
+        {/* Barra superior minimalista respetando safe-area en iPhone / Android */}
+        <div className="relative z-40 flex items-center justify-between gap-2 w-full max-w-5xl mx-auto shrink-0">
           <div>
             {onBack && (
               <button
                 type="button"
                 onClick={onBack}
-                className="pointer-events-auto bg-black/75 hover:bg-black border border-white/20 text-white/90 hover:text-white px-4 py-2.5 rounded-full text-xs font-medium tracking-wider uppercase transition-all flex items-center gap-2 backdrop-blur-xl shadow-2xl cursor-pointer"
+                className="min-h-11 bg-black/75 hover:bg-black border border-white/20 text-white/90 hover:text-white px-4 py-2 rounded-full text-xs font-medium tracking-wider uppercase transition-all flex items-center gap-2 backdrop-blur-xl shadow-2xl cursor-pointer touch-manipulation active:scale-95"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
                 <span>Volver</span>
@@ -134,7 +165,7 @@ export function WelcomeScreen({
             <button
               type="button"
               onClick={handleShare}
-              className="pointer-events-auto bg-white/[0.08] hover:bg-white/[0.15] border border-white/25 text-white px-4 py-2.5 rounded-full text-xs font-semibold tracking-wider uppercase transition-all flex items-center gap-2 backdrop-blur-xl shadow-2xl cursor-pointer active:scale-95"
+              className="min-h-11 bg-white/[0.08] hover:bg-white/[0.15] border border-white/25 text-white px-4 py-2 rounded-full text-xs font-semibold tracking-wider uppercase transition-all flex items-center gap-2 backdrop-blur-xl shadow-2xl cursor-pointer touch-manipulation active:scale-95"
               style={
                 copiedShare
                   ? { backgroundColor: tone, borderColor: tone, color: '#09090B' }
@@ -156,23 +187,23 @@ export function WelcomeScreen({
           )}
         </div>
 
-        <div className="relative z-10 flex flex-col items-center gap-6 sm:gap-8 text-center max-w-2xl mx-auto my-auto py-14 sm:py-16">
-          <div className="inline-flex items-center gap-2.5 bg-white/[0.06] border border-white/20 px-4 py-1.5 rounded-full backdrop-blur-md">
+        <div className="relative z-10 flex flex-col items-center gap-4 sm:gap-7 text-center max-w-2xl w-full mx-auto my-auto py-4 sm:py-10">
+          <div className="inline-flex items-center gap-2 bg-white/[0.06] border border-white/20 px-3.5 py-1.5 rounded-full backdrop-blur-md">
             <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            <span className="text-white/85 text-[11px] font-mono tracking-[0.24em] uppercase font-semibold">
+            <span className="text-white/85 text-[10px] sm:text-[11px] font-mono tracking-[0.22em] uppercase font-semibold">
               Recorrido Arquitectónico 360°
             </span>
           </div>
 
-          <div className="space-y-3">
-            <h1 className="text-4xl sm:text-6xl font-black text-white tracking-[-0.03em] leading-none uppercase drop-shadow-2xl">
+          <div className="space-y-2.5 sm:space-y-3">
+            <h1 className="text-3xl min-[390px]:text-4xl sm:text-6xl font-black text-white tracking-[-0.03em] leading-none uppercase drop-shadow-2xl">
               {projectName}
             </h1>
-            <p className="text-white/65 text-sm sm:text-base max-w-lg mx-auto font-light leading-relaxed">
+            <p className="text-white/65 text-xs sm:text-base max-w-md sm:max-w-lg mx-auto font-light leading-relaxed px-1">
               Explora cada ambiente de forma interactiva en 360° a través de sus niveles y espacios conectados.
             </p>
             {(sceneCount || floorCount) && (
-              <div className="pt-1 flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono uppercase tracking-widest text-white/75">
+              <div className="pt-0.5 flex flex-wrap items-center justify-center gap-2 text-[10px] sm:text-[11px] font-mono uppercase tracking-widest text-white/75">
                 {sceneCount ? (
                   <span className="px-3 py-1 rounded-full bg-white/[0.05] border border-white/15">
                     {sceneCount} Escenas 360°
@@ -188,37 +219,37 @@ export function WelcomeScreen({
             )}
           </div>
 
-          <div className="w-full bg-white/[0.04] border border-white/12 rounded-3xl p-5 sm:p-6 backdrop-blur-2xl shadow-2xl grid grid-cols-1 sm:grid-cols-2 gap-5 text-left">
-            <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white shrink-0 mt-0.5">
-                <Compass className="w-5 h-5" />
+          <div className="w-full bg-white/[0.04] border border-white/12 rounded-2xl sm:rounded-3xl p-4 sm:p-6 backdrop-blur-2xl shadow-2xl grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-5 text-left">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white shrink-0 mt-0.5">
+                <Compass className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div>
-                <h3 className="text-white font-semibold text-sm mb-1">Giro Libre 360°</h3>
-                <p className="text-white/60 text-xs leading-relaxed">
-                  Desliza con el dedo o arrastra con el cursor en cualquier dirección para observar cada detalle del espacio.
+                <h3 className="text-white font-semibold text-xs sm:text-sm mb-0.5 sm:mb-1">Giro 360° & Zoom</h3>
+                <p className="text-white/60 text-[11px] sm:text-xs leading-relaxed">
+                  Desliza con el dedo para girar en cualquier dirección o pellizca con dos dedos para acercar detalles.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white shrink-0 mt-0.5">
-                <MousePointerClick className="w-5 h-5" />
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white shrink-0 mt-0.5">
+                <MousePointerClick className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div>
-                <h3 className="text-white font-semibold text-sm mb-1">Puntos & Plantas</h3>
-                <p className="text-white/60 text-xs leading-relaxed">
-                  Toca los indicadores sobre la escena o abre el plano arquitectónico por pisos para cambiar de ambiente.
+                <h3 className="text-white font-semibold text-xs sm:text-sm mb-0.5 sm:mb-1">Puntos & Plantas</h3>
+                <p className="text-white/60 text-[11px] sm:text-xs leading-relaxed">
+                  Toca los indicadores sobre la escena o abre el plano interactivo por pisos para cambiar de ambiente.
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mt-1 w-full">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-3.5 mt-1 w-full">
             <button
               type="button"
               onClick={onStart}
-              className="w-full sm:w-auto px-9 py-4 bg-[#F4F4F5] hover:bg-white text-[#09090B] text-sm sm:text-base font-bold uppercase tracking-wider rounded-full hover:scale-[1.03] active:scale-95 transition-all shadow-[0_12px_36px_rgba(255,255,255,0.18)] flex items-center justify-center gap-3 group cursor-pointer"
+              className="w-full sm:w-auto min-h-12 px-8 py-3.5 sm:py-4 bg-[#F4F4F5] hover:bg-white text-[#09090B] text-sm sm:text-base font-bold uppercase tracking-wider rounded-full hover:scale-[1.03] active:scale-95 transition-all shadow-[0_12px_36px_rgba(255,255,255,0.18)] flex items-center justify-center gap-3 group cursor-pointer touch-manipulation"
             >
               <span>Iniciar Recorrido 360°</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -228,7 +259,7 @@ export function WelcomeScreen({
               <button
                 type="button"
                 onClick={handleShare}
-                className="w-full sm:w-auto px-6 py-4 bg-white/[0.06] hover:bg-white/[0.12] text-white text-xs sm:text-sm font-semibold uppercase tracking-wider rounded-full border border-white/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                className="hidden sm:flex w-full sm:w-auto min-h-12 px-6 py-4 bg-white/[0.06] hover:bg-white/[0.12] text-white text-xs sm:text-sm font-semibold uppercase tracking-wider rounded-full border border-white/20 transition-all items-center justify-center gap-2 cursor-pointer active:scale-95 touch-manipulation"
               >
                 {copiedShare ? (
                   <>
@@ -245,6 +276,8 @@ export function WelcomeScreen({
             )}
           </div>
         </div>
+
+        <div className="h-1 shrink-0" />
       </div>
     );
   }

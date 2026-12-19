@@ -27,4 +27,12 @@ export default defineConfig({
     host: true, // Expone en la red local para probar en celulares (iPhone / Android)
     port: 5173,
   },
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        haciendaB3: path.resolve(__dirname, 'hacienda-b3.html'),
+      },
+    },
+  },
 })

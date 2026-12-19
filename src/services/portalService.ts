@@ -248,7 +248,8 @@ export async function getProjectPortalData(projectId: string, fallbackProject?: 
     const rawData = projRow?.data || fallbackProject || {};
     const lowerId = projectId.toLowerCase();
     const isIbiza = lowerId.includes('ibiza') || (rawData.name && rawData.name.toLowerCase().includes('ibiza')) || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('ibiza'));
-    const isHacienda = lowerId.includes('hacienda') || (rawData.name && rawData.name.toLowerCase().includes('hacienda')) || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('hacienda'));
+    const isB3 = lowerId.includes('b3') || (rawData.name && rawData.name.toLowerCase().includes('b3')) || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('b3'));
+    const isHacienda = !isB3 && (lowerId.includes('hacienda') || (rawData.name && rawData.name.toLowerCase().includes('hacienda')) || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('hacienda')));
     const isMq = lowerId.includes('marquimoda') || projectId === 'project_1782912175010' || (rawData.name && rawData.name.toLowerCase().includes('marquimoda'));
 
     const projectName = isHacienda ? 'HACIENDA CLUB F22' : rawData.name || fallbackProject?.name || (isIbiza ? 'IBIZA A14' : isMq ? 'SEDE MARQUIMODA' : 'IBIZA A14');
@@ -341,7 +342,8 @@ export async function getProjectPortalData(projectId: string, fallbackProject?: 
     console.warn('Error cargando portal data, retornando fallback seguro:', err);
     const lowerId = projectId.toLowerCase();
     const isIbiza = lowerId.includes('ibiza') || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('ibiza'));
-    const isHacienda = lowerId.includes('hacienda') || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('hacienda'));
+    const isB3Fallback = lowerId.includes('b3') || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('b3'));
+    const isHacienda = !isB3Fallback && (lowerId.includes('hacienda') || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('hacienda')));
     const isMqFallback = lowerId.includes('marquimoda') || projectId === 'project_1782912175010' || (fallbackProject?.name && fallbackProject.name.toLowerCase().includes('marquimoda'));
     const fallbackName = isIbiza ? 'IBIZA A14' : isHacienda ? 'HACIENDA CLUB F22' : isMqFallback ? 'SEDE MARQUIMODA' : (fallbackProject?.name || 'IBIZA A14');
     return {
@@ -371,7 +373,7 @@ export async function getProjectPortalData(projectId: string, fallbackProject?: 
 export function getProjectPublicSpecs(projectName: string): ProjectPublicSpecs {
   const lower = projectName.toLowerCase();
   const isIbiza = lower.includes('ibiza');
-  const isHacienda = lower.includes('hacienda');
+  const isHacienda = !lower.includes('b3') && lower.includes('hacienda');
   const isCommercial = lower.includes('marquimoda') || lower.includes('oficina');
   
   if (isIbiza) {

@@ -94,6 +94,31 @@ export function TourContainer({
     return () => window.removeEventListener('keydown', close);
   }, [onBackToHome]);
 
+  // Precarga silenciosa en caché HTTP de los ambientes vecinos conectados por hotspots
+  // para que el salto entre habitaciones en celular (4G/5G/Wi-Fi) sea casi instantáneo.
+  useEffect(() => {
+    if (!currentRoom?.hotspots?.length) return;
+    const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    const maxPrefetch = isTouch ? 3 : 5;
+    const neighborUrls = Array.from(
+      new Set(
+        currentRoom.hotspots
+          .map((h) => rooms[h.targetRoom]?.imageUrl)
+          .filter((u): u is string => Boolean(u))
+      )
+    ).slice(0, maxPrefetch);
+
+    const timer = window.setTimeout(() => {
+      neighborUrls.forEach((url) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = encodeURI(url);
+      });
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [currentRoom?.id, rooms]);
+
   // Gestión de rotación automática suave por inactividad (5 segundos)
   const resetIdleTimer = () => {
     setIsIdle(false);

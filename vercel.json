@@ -1,6 +1,22 @@
 {
   "rewrites": [
     {
+      "source": "/tour/hacienda-b3",
+      "destination": "/hacienda-b3.html"
+    },
+    {
+      "source": "/tour/project_hacienda_b3",
+      "destination": "/hacienda-b3.html"
+    },
+    {
+      "source": "/hacienda-b3",
+      "destination": "/hacienda-b3.html"
+    },
+    {
+      "source": "/b3",
+      "destination": "/hacienda-b3.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -54,7 +54,7 @@ export const HACIENDA_B3_ROOMS: Record<string, Room> = {
     imageUrl: '/HACIENDA B3/PP/02 Comedor - sala.jpeg',
     floorLevel: 'Piso 1',
     floorPlanImage: HACIENDA_B3_FLOOR_PLANS['Piso 1'],
-    minimapPosition: { x: 58, y: 54 },
+    minimapPosition: { x: 53, y: 54 },
     hotspots: [
       hs('hb3_02_to_08', 0.21, 0.45, 'room_hb3_08_pasillo_2p', 'Subir a Pasillo 2° Piso'),
       hs('hb3_02_to_01', 0.29, 0.54, 'room_hb3_01_entrada', 'Salir a Acceso Principal'),
@@ -72,7 +72,7 @@ export const HACIENDA_B3_ROOMS: Record<string, Room> = {
     imageUrl: '/HACIENDA B3/PP/03 Bano social.jpeg',
     floorLevel: 'Piso 1',
     floorPlanImage: HACIENDA_B3_FLOOR_PLANS['Piso 1'],
-    minimapPosition: { x: 41, y: 72 },
+    minimapPosition: { x: 40.5, y: 65 },
     hotspots: [
       hs('hb3_03_to_02', 0.955, 0.55, 'room_hb3_02_sala_comedor', 'Volver a Sala & Comedor'),
     ],
@@ -99,7 +99,7 @@ export const HACIENDA_B3_ROOMS: Record<string, Room> = {
     imageUrl: '/HACIENDA B3/PP/05 Habit. primer piso WC.jpeg',
     floorLevel: 'Piso 1',
     floorPlanImage: HACIENDA_B3_FLOOR_PLANS['Piso 1'],
-    minimapPosition: { x: 41, y: 64 },
+    minimapPosition: { x: 40.5, y: 72 },
     hotspots: [
       hs('hb3_05_to_04', 0.71, 0.53, 'room_hb3_04_hab_1p', 'Volver a Habitación 1° Piso'),
     ],
@@ -252,7 +252,7 @@ export const HACIENDA_B3_ROOMS: Record<string, Room> = {
     imageUrl: '/HACIENDA B3/PP/16. Terraza 3P.jpeg',
     floorLevel: 'Piso 3',
     floorPlanImage: HACIENDA_B3_FLOOR_PLANS['Piso 3'],
-    minimapPosition: { x: 53, y: 56 },
+    minimapPosition: { x: 55, y: 56 },
     hotspots: [
       hs('hb3_16_to_08', 0.425, 0.51, 'room_hb3_08_pasillo_2p', 'Bajar a Pasillo 2° Piso'),
       hs('hb3_16_to_01', 0.14, 0.54, 'room_hb3_01_entrada', 'Vista Fachada Principal'),

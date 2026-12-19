@@ -69,24 +69,102 @@ export function ClientViewer() {
     };
   }, [id]);
 
-  // Título limpio sin nombre de empresa para recorridos independientes (ej. HACIENDA B3)
+  // Título e icono de pestaña neutros (sin membrete de ninguna empresa) para recorridos independientes (ej. HACIENDA B3)
   useEffect(() => {
-    if (!project) return;
+    const activeProject = project || localSeed;
+    const unbranded = Boolean(project?.unbranded ?? isUnbrandedRoute);
+    if (!activeProject && !unbranded) return;
+
     const prevTitle = document.title;
-    if (project.unbranded) {
-      document.title = `${project.name} · Recorrido Virtual 360°`;
-    } else {
-      document.title = `${project.name} · Recorrido 360°`;
+    const displayName = activeProject?.name || 'Recorrido 360°';
+    document.title = unbranded
+      ? `${displayName} · Recorrido Virtual 360°`
+      : `${displayName} · Recorrido 360°`;
+
+    if (!unbranded) {
+      return () => {
+        document.title = prevTitle;
+      };
     }
+
+    const replaceHeadLink = (
+      selector: string,
+      rel: string,
+      href: string,
+      type?: string
+    ): { prevHref: string | null; prevType: string | null } => {
+      const existing = Array.from(document.head.querySelectorAll<HTMLLinkElement>(selector));
+      const prevHref = existing[0]?.getAttribute('href') ?? null;
+      const prevType = existing[0]?.getAttribute('type') ?? null;
+      existing.forEach((el) => el.parentNode?.removeChild(el));
+      const next = document.createElement('link');
+      next.rel = rel;
+      if (type) next.type = type;
+      next.href = href;
+      document.head.appendChild(next);
+      return { prevHref, prevType };
+    };
+
+    const prevIcon = replaceHeadLink(
+      'link[rel="icon"], link[rel="shortcut icon"]',
+      'icon',
+      '/tour-360-icon.svg',
+      'image/svg+xml'
+    );
+    const pngFallback = document.createElement('link');
+    pngFallback.rel = 'alternate icon';
+    pngFallback.type = 'image/png';
+    pngFallback.href = '/tour-360-icon.png';
+    document.head.appendChild(pngFallback);
+
+    const prevAppleIcon = replaceHeadLink(
+      'link[rel="apple-touch-icon"]',
+      'apple-touch-icon',
+      '/tour-360-icon.png'
+    );
+    const prevManifest = replaceHeadLink(
+      'link[rel="manifest"]',
+      'manifest',
+      '/manifest-360.json'
+    );
+
+    const appleTitleMeta = document.head.querySelector<HTMLMetaElement>(
+      'meta[name="apple-mobile-web-app-title"]'
+    );
+    const prevAppleTitle = appleTitleMeta?.getAttribute('content') ?? null;
+    if (appleTitleMeta) {
+      appleTitleMeta.setAttribute('content', `${displayName} · 360°`);
+    }
+
     return () => {
       document.title = prevTitle;
+      pngFallback.parentNode?.removeChild(pngFallback);
+      replaceHeadLink(
+        'link[rel="icon"], link[rel="shortcut icon"]',
+        'icon',
+        prevIcon.prevHref || '/massa-cube-transparent.png',
+        prevIcon.prevType || 'image/png'
+      );
+      replaceHeadLink(
+        'link[rel="apple-touch-icon"]',
+        'apple-touch-icon',
+        prevAppleIcon.prevHref || '/massa-cube-transparent.png'
+      );
+      replaceHeadLink(
+        'link[rel="manifest"]',
+        'manifest',
+        prevManifest.prevHref || '/manifest.json'
+      );
+      if (appleTitleMeta && prevAppleTitle !== null) {
+        appleTitleMeta.setAttribute('content', prevAppleTitle);
+      }
     };
-  }, [project]);
+  }, [project, localSeed, isUnbrandedRoute]);
 
   if (loading) {
     if (isUnbrandedRoute) {
       return (
-        <div className="fixed inset-0 bg-[#08090C] flex flex-col items-center justify-center gap-4 px-6 text-center select-none">
+        <div className="fixed inset-0 min-h-[100dvh] bg-[#08090C] flex flex-col items-center justify-center gap-4 px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center select-none">
           <span className="text-xs font-mono uppercase tracking-[0.28em] text-white/60">
             Cargando Recorrido 360°
           </span>
@@ -104,7 +182,7 @@ export function ClientViewer() {
 
   if (error || !project) {
     return (
-      <div className="fixed inset-0 bg-[#050508] flex flex-col items-center justify-center gap-5 text-center px-4 overflow-y-auto">
+      <div className="fixed inset-0 min-h-[100dvh] bg-[#050508] flex flex-col items-center justify-center gap-5 text-center px-4 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] overflow-y-auto">
         <h1 className="text-3xl text-white font-bold">Recorrido no disponible</h1>
         <p className="text-white/70 max-w-md">{error || 'Proyecto no encontrado'}</p>
         {!isUnbrandedRoute && (
