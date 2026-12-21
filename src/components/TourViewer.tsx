@@ -233,7 +233,7 @@ export function TourViewer({
     <ViewerBoundary key={rendererKey} onRetry={restart}>
     <Canvas 
       camera={{ position: [0, 0, 0.1], fov: 75 }}
-      dpr={isTouchDevice ? [1, 2] : [1, 2.5]}
+      dpr={[1, 2.5]}
       gl={{ 
         powerPreference: 'high-performance',
         antialias: true,

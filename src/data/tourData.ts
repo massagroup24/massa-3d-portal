@@ -1177,6 +1177,15 @@ export function normalizeProject(raw: any): Project {
     };
   }
 
+  if (
+    id === 'project_hacienda_b3' &&
+    rooms['room_hb3_15_wc_master'] &&
+    rooms['room_hb3_15_wc_master'].imageUrl !== '/HACIENDA B3/PP/15-WC PP.jpeg?v=3' &&
+    HACIENDA_B3_PROJECT.rooms?.['room_hb3_15_wc_master']
+  ) {
+    rooms['room_hb3_15_wc_master'] = HACIENDA_B3_PROJECT.rooms['room_hb3_15_wc_master'];
+  }
+
   // Asegurar al menos 1 habitación si no hay ninguna
   if (Object.keys(rooms).length === 0) {
     rooms['room_1'] = {

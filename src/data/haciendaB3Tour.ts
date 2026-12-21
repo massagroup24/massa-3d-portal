@@ -235,13 +235,13 @@ export const HACIENDA_B3_ROOMS: Record<string, Room> = {
   room_hb3_15_wc_master: {
     id: 'room_hb3_15_wc_master',
     name: 'Baño Master Suite',
-    description: 'Baño principal tipo spa revestido en mármol calacatta con tina exenta, doble lavamanos suspendido y ducha independiente.',
-    imageUrl: '/HACIENDA B3/PP/15-WC PP.jpeg',
+    description: 'Baño principal tipo spa revestido en mármol calacatta con tina exenta junto al ventanal, doble lavamanos curvo suspendido y ducha en cristal.',
+    imageUrl: '/HACIENDA B3/PP/15-WC PP.jpeg?v=3',
     floorLevel: 'Piso 2',
     floorPlanImage: HACIENDA_B3_FLOOR_PLANS['Piso 2'],
     minimapPosition: { x: 37, y: 77 },
     hotspots: [
-      hs('hb3_15_to_14', 0.31, 0.53, 'room_hb3_14_vestier_master', 'Volver a Vestier Principal'),
+      hs('hb3_15_to_14', 0.813, 0.53, 'room_hb3_14_vestier_master', 'Volver a Vestier Principal'),
     ],
   },
 
